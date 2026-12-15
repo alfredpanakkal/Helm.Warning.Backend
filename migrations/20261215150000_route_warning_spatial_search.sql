@@ -17,7 +17,7 @@ DECLARE
   v_lon double precision;
   v_lat double precision;
 BEGIN
-  IF jsonb_typeof(p_route_coordinates) <> 'array' THEN
+  IF p_route_coordinates IS NULL OR jsonb_typeof(p_route_coordinates) <> 'array' THEN
     RAISE EXCEPTION 'p_route_coordinates must be an array';
   END IF;
 
