@@ -46,8 +46,10 @@ BEGIN
     FROM jsonb_array_elements(p_route_coordinates) AS item(value)
   LOOP
     v_index := v_index + 1;
-    IF jsonb_typeof(v_coordinate) <> 'array'
-       OR jsonb_array_length(v_coordinate) <> 2
+    IF jsonb_typeof(v_coordinate) <> 'array' THEN
+      RAISE EXCEPTION 'Route coordinate at index % must be a longitude/latitude pair', v_index;
+    END IF;
+    IF jsonb_array_length(v_coordinate) <> 2
        OR jsonb_typeof(v_coordinate->0) <> 'number'
        OR jsonb_typeof(v_coordinate->1) <> 'number' THEN
       RAISE EXCEPTION 'Route contains an invalid longitude/latitude pair at index %', v_index;
