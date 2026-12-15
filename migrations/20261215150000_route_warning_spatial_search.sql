@@ -86,7 +86,7 @@ BEGIN
     'warning_id', w.canonical_id,
     'navarea', w.navarea,
     'title', w.title,
-    'severity', w.triage_tier,
+    'severity', w.severity,
     'status', w.status,
     'is_verified', (w.triage_tier = 'A' AND w.data_quality = 'EXPLICIT'),
     'data_quality', w.data_quality,
@@ -114,7 +114,7 @@ BEGIN
         + GREATEST(COALESCE(g.buffer_nm, 0), COALESCE(g.corridor_half_width_nm, 0))
         + 0.5) * 1852.0
     )
-  GROUP BY w.id, w.canonical_id, w.navarea, w.title, w.triage_tier,
+  GROUP BY w.id, w.canonical_id, w.navarea, w.title, w.triage_tier, w.severity,
            w.status, w.data_quality, w.qa_flags, w.valid_from, w.valid_to;
 END;
 $$;
