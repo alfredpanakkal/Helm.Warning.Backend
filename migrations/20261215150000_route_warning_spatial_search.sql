@@ -13,6 +13,9 @@ AS $$
 DECLARE
   v_route geography;
   v_count integer;
+  v_coordinate jsonb;
+  v_lon double precision;
+  v_lat double precision;
 BEGIN
   IF jsonb_typeof(p_route_coordinates) <> 'array' THEN
     RAISE EXCEPTION 'p_route_coordinates must be an array';
@@ -27,18 +30,18 @@ BEGIN
     RAISE EXCEPTION 'p_range_nm must be between 0 and 500 NM';
   END IF;
 
-  IF EXISTS (
-    SELECT 1
-    FROM jsonb_array_elements(p_route_coordinates) AS item(value)
-    WHERE jsonb_typeof(value) <> 'array'
-       OR jsonb_array_length(value) <> 2
-       OR NOT (value->>0 ~ '^-?[0-9]+(\\.[0-9]+)?$')
-       OR NOT (value->>1 ~ '^-?[0-9]+(\\.[0-9]+)?$')
-       OR (value->>0)::double precision NOT BETWEEN -180 AND 180
-       OR (value->>1)::double precision NOT BETWEEN -90 AND 90
-  ) THEN
-    RAISE EXCEPTION 'Route contains an invalid longitude/latitude pair';
-  END IF;
+  FOR v_coordinate IN SELECT value FROM jsonb_array_elements(p_route_coordinates) AS item(value) LOOP
+    IF jsonb_typeof(v_coordinate) <> 'array' OR jsonb_array_length(v_coordinate) <> 2
+       OR jsonb_typeof(v_coordinate->0) <> 'number'
+       OR jsonb_typeof(v_coordinate->1) <> 'number' THEN
+      RAISE EXCEPTION 'Route contains an invalid longitude/latitude pair';
+    END IF;
+    v_lon := (v_coordinate->>0)::double precision;
+    v_lat := (v_coordinate->>1)::double precision;
+    IF v_lon NOT BETWEEN -180 AND 180 OR v_lat NOT BETWEEN -90 AND 90 THEN
+      RAISE EXCEPTION 'Route coordinate is outside valid longitude/latitude bounds';
+    END IF;
+  END LOOP;
 
   SELECT ST_MakeLine(ARRAY(
     SELECT ST_SetSRID(
