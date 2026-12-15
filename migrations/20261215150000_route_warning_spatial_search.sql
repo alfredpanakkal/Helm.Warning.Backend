@@ -86,6 +86,7 @@ BEGIN
     'title', w.title,
     'severity', w.triage_tier,
     'status', w.status,
+    'is_verified', w.is_verified,
     'data_quality', w.data_quality,
     'triage_tier', w.triage_tier,
     'qa_flags', w.qa_flags,
@@ -112,7 +113,7 @@ BEGIN
         + 0.5) * 1852.0
     )
   GROUP BY w.id, w.canonical_id, w.navarea, w.title, w.triage_tier,
-           w.status, w.data_quality, w.qa_flags, w.valid_from, w.valid_to;
+           w.status, w.is_verified, w.data_quality, w.qa_flags, w.valid_from, w.valid_to;
 END;
 $$;
 
