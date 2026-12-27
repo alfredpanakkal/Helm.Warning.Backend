@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+: "${PGHOST:=127.0.0.1}"
+: "${PGPORT:=5432}"
+: "${PGUSER:=postgres}"
+: "${PGDATABASE:=postgres}"
+: "${PGPASSWORD:=postgres}"
+export PGHOST PGPORT PGUSER PGDATABASE PGPASSWORD
+
+psql -X -v ON_ERROR_STOP=1 -f tests/sql/b4_bootstrap.sql
+
+# Apply the exact merged B4 and view-security migrations to a disposable
+# PostgreSQL 17/PostGIS database. Never point this script at Supabase.
+for migration in \
+  migrations/20261112_triage_contract_alignment.sql \
+  migrations/20261113_views_security_invoker.sql \
+  migrations/20261113_tier_a_qa_flag_parity.sql \
+  migrations/20261115_warning_severity_contract.sql \
+  migrations/20261120180000_harden_remaining_public_views.sql
+do
+  echo "Applying disposable migration fixture: $migration"
+  psql -X -v ON_ERROR_STOP=1 -f "$migration"
+done
+
+# The later severity migration creates the archive/unverified views.
+psql -X -v ON_ERROR_STOP=1 <<'SQL'
+GRANT SELECT ON public.nav_warnings_archive, public.nav_warnings_unverified_spatial
+TO anon, authenticated;
+SQL
+
+psql -X -v ON_ERROR_STOP=1 -f tests/sql/b4_assertions.sql
+echo "B4 PostgreSQL/PostGIS integration assertions passed."
