@@ -4,8 +4,6 @@
 -- Source lifecycle transitions remain separate status-only writes and are
 -- intentionally not blocked by this upsert guard.
 
-BEGIN;
-
 CREATE OR REPLACE FUNCTION public.upsert_nav_warning(p_payload jsonb)
 RETURNS uuid
 LANGUAGE plpgsql
@@ -98,6 +96,21 @@ BEGIN
         IF v_id IS NULL THEN
             RAISE EXCEPTION 'Warning upsert did not return or resolve an ID';
         END IF;
+
+        -- Preserve the rejected source revision for trusted human review.
+        -- MD5 is used only as an idempotency fingerprint, not for security.
+        INSERT INTO public.nav_warning_source_revisions (
+            warning_id, canonical_id, source_id, revision_hash, incoming_payload
+        ) VALUES (
+            v_id,
+            v_master->>'canonical_id',
+            v_master->>'source_id',
+            md5(p_payload::text),
+            p_payload
+        )
+        ON CONFLICT (warning_id, revision_hash) DO UPDATE
+           SET last_seen_at = now(),
+               seen_count = public.nav_warning_source_revisions.seen_count + 1;
 
         RETURN v_id;
     END IF;
@@ -225,5 +238,3 @@ BEGIN
     RETURN v_id;
 END;
 $func$;
-
-COMMIT;
