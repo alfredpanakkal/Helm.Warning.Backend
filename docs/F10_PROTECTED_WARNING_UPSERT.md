@@ -4,7 +4,7 @@
 
 The F10 migration set adds a private `nav_warning_source_revisions` inbox and replaces `public.upsert_nav_warning(jsonb)`. The function is based on the definition read from Production on 2026-12-27, retaining the live B4 partial-invalid-geometry behavior. It adds a conflict guard for existing rows carrying `edited_by_admin`, `verified_by_admin`, or `status = 'superseded'`.
 
-When a conflict is protected, the function writes the incoming payload to `nav_warning_source_revisions`, keyed by warning UUID and an MD5 fingerprint used only for idempotency. Repeated identical revisions increment `seen_count` and refresh `last_seen_at`; changed revisions create distinct pending rows. The function returns the existing warning UUID and exits before any master-field, geometry, or derived-triage update. New warnings and ordinary existing warnings retain normal upsert behavior.
+When a conflict is protected, the function writes the incoming payload to `nav_warning_source_revisions`, keyed by warning UUID and an MD5 fingerprint used only for idempotency. The fingerprint is calculated from exactly the two semantic payload fields `master` and `geometries` (the complete JSON values, including all nested fields). Top-level run/envelope metadata such as `run_metadata`, generation IDs, attempt numbers, or sync timestamps is retained in `incoming_payload` but excluded from the fingerprint. Thus a run-only change increments `seen_count` on the existing item; a change to any field within `master` or `geometries` creates a distinct pending revision. Repeated identical revisions increment `seen_count` and refresh `last_seen_at`. The function returns the existing warning UUID and exits before any master-field, geometry, or derived-triage update. New warnings and ordinary existing warnings retain normal upsert behavior.
 
 The revision table has RLS enabled and no `anon`/`authenticated` privileges or policies. It is not exposed through the public client or Realtime. Review pending items in the Supabase SQL Editor (trusted operator access):
 
@@ -79,15 +79,89 @@ The F10 versions `20261227070000` and `20261227080000` precede PR #146's `202612
 
 The Production audit table contains human verification and correction events for flagged rows, but it does not record scraper-upsert before/after values. The four verified warnings with recorded source-absence cancellations retain their `verified_by_admin` flags and stored geometry; the cancellation timestamps are later than the corresponding verification events. The four AI-corrected rows still hold the category values recorded in their correction audit patches. This is evidence that those sampled corrections remain present, not proof that no transient overwrite occurred. Available recent Postgres logs showed dashboard migration/query-editor statements, not historical scraper DML. No available history/log evidence conclusively proves a prior overwrite of admin-edited fields. The current unguarded Production function does prove that such overwrites were possible.
 
-## Rollout checklist (F10 only)
+## Rollout checklist (F10 only — controlled pause, snapshot, verify, resume)
 
-1. Pause or coordinate normal scraper ingestion for the short deployment window.
-2. Confirm Production project `ocqpfbkuiomzhbxxvemi` is the intended target and record the current `pg_get_functiondef('public.upsert_nav_warning(jsonb)'::regprocedure)` output.
-3. Apply only F10 migrations `20261227070000` and `20261227080000` together using `psql --single-transaction`. Do not apply PR #146 migrations, run a full migration batch, or modify the migration ledger manually.
-4. Read back `pg_get_functiondef` and verify the conflict predicate, null-return early exit, and B4 `v_failed` preservation branch are present.
-5. Run read-only checks for protected row counts and confirm no protected row's title, QA flags, status, or geometry changed during deployment.
-6. Before resuming, inspect the scraper Actions workflow: no workflow YAML currently sets `SYNC_APPLY_CANCEL_REFS`; repository-level secrets/variables are not readable through the available GitHub connection. The code default is off, so explicit CANCEL cross-references are audit-only unless the workflow injects `1`. Enabling it requires separate explicit operational approval. Then monitor the next source run.
-7. Keep PR #146 unmerged until its later function replacement carries the same F10 guard.
+This is an operator procedure for a separately approved Production window. Nothing in this PR or this document performs these steps. Do not change `SYNC_APPLY_CANCEL_REFS` as part of this rollout; its code default remains off, so explicit CANCEL cross-references remain audit-only unless separately enabled by an approved operational change.
+
+### 1. Pause ingestion
+
+1. Confirm the Production project reference `ocqpfbkuiomzhbxxvemi` and obtain explicit approval for the maintenance window.
+2. Pause scheduled scraper workflows and prevent manual dispatches for the affected NAVAREA sync jobs. Do not change workflow configuration as part of this PR.
+3. Wait for in-flight scraper jobs to finish. Confirm there are no active ingestion runs before taking the snapshot.
+4. Record the pause time (UTC), latest successful generation per source, and the current migration list.
+
+### 2. Snapshot before applying SQL
+
+1. Capture the current function definition and protected-row counts:
+   ```sql
+   SELECT pg_get_functiondef('public.upsert_nav_warning(jsonb)'::regprocedure);
+   SELECT
+     count(*) FILTER (WHERE qa_flags ? 'edited_by_admin') AS admin_edited,
+     count(*) FILTER (WHERE qa_flags ? 'verified_by_admin') AS admin_verified,
+     count(*) FILTER (WHERE status = 'superseded') AS superseded
+   FROM public.nav_warnings;
+   ```
+2. Take a restorable pre-change snapshot of the warning master and geometry tables. Store it outside the repository in the approved restricted backup location:
+   ```bash
+   SNAPSHOT_FILE="navarea-f10-prechange-$(date -u +%Y%m%dT%H%M%SZ).dump"
+   pg_dump "$PRODUCTION_DB_URL" --format=custom \
+     --table=public.nav_warnings \
+     --table=public.nav_warning_geometries \
+     --file="$SNAPSHOT_FILE"
+   sha256sum "$SNAPSHOT_FILE"
+   ```
+3. Verify the dump exists, is non-empty, and its checksum is recorded. Retain the captured function definition and counts alongside the snapshot. Do not put the dump or database credentials in Git.
+
+### 3. Apply only the F10 SQL
+
+1. Confirm the CLI version and migration history:
+   ```bash
+   supabase --version  # expected: 3.8.0
+   supabase migration list --remote=ocqpfbkuiomzhbxxvemi
+   ```
+2. Apply only migrations `20261227070000` and `20261227080000` together in one transaction:
+   ```bash
+   psql "$PRODUCTION_DB_URL" -X --single-transaction -v ON_ERROR_STOP=1 \
+     -f migrations/20261227070000_f10_source_revision_review_queue.sql \
+     -f migrations/20261227080000_f10_protect_admin_managed_warnings.sql
+   ```
+3. Stage only those two F10 files under `supabase/migrations`, then record only those two versions:
+   ```bash
+   mkdir -p supabase/migrations
+   cp migrations/20261227070000_f10_source_revision_review_queue.sql \
+     supabase/migrations/20261227070000_f10_source_revision_review_queue.sql
+   cp migrations/20261227080000_f10_protect_admin_managed_warnings.sql \
+     supabase/migrations/20261227080000_f10_protect_admin_managed_warnings.sql
+   supabase migration repair 20261227070000 20261227080000 \
+     --status applied --remote=ocqpfbkuiomzhbxxvemi --yes
+   supabase migration list --remote=ocqpfbkuiomzhbxxvemi
+   ```
+4. Do not run `supabase db push`, `supabase migration up`, or any PR #146 migration. Do not fabricate or repair the missing B4 ledger entry. If SQL application succeeds but ledger repair fails, stop and reconcile only the two F10 history entries.
+
+### 4. Verify before any scraper resumes
+
+1. Read back `pg_get_functiondef('public.upsert_nav_warning(jsonb)'::regprocedure)`. Confirm the protection predicate, early return before geometry/triage writes, B4 partial-invalid-geometry branch, and semantic fingerprint projection are present.
+2. Confirm the private inbox exists, RLS is enabled, anon/authenticated have no table privileges, service_role has the required access, and the inbox is not in Realtime.
+3. Re-run the protected-row counts and compare them with the pre-change snapshot. Verify protected warning master fields and geometry counts/identities have not changed during the window.
+4. Confirm the migration list contains exactly the two F10 versions as applied. Leave PR #146 unmerged until its later function replacement is reviewed and confirmed to retain this same guard and fingerprint projection.
+
+### 5. Resume in a controlled sequence
+
+1. Resume one low-risk source workflow only; keep the remaining scraper workflows paused.
+2. Allow that one sync to complete, then make the **first review-queue check before resuming the remaining sources**:
+   ```sql
+   SELECT id, canonical_id, source_id, revision_hash, seen_count,
+          first_seen_at, last_seen_at, incoming_payload
+   FROM public.nav_warning_source_revisions
+   WHERE review_status = 'pending'
+   ORDER BY last_seen_at DESC
+   LIMIT 100;
+   ```
+3. Check that every pending item corresponds to a protected warning and a source revision actually rejected by the guard. Confirm repeat observations increment `seen_count`, while a changed `master` or `geometries` value creates a separate item. Run-only metadata must not create a separate item. Do not approve or apply queued payloads automatically.
+4. If the queue contents and warning/geometry invariants are correct, resume the remaining scraper workflows in a controlled sequence and monitor their first completed generations. If anything is unexpected, keep the remaining workflows paused and investigate from the snapshot and source evidence.
+5. Keep `SYNC_APPLY_CANCEL_REFS` unchanged. Explicit CANCEL references remain audit-only under the current default; do not treat a successful F10 rollout as enabling cancellation writes.
+
+No Production changes are performed by this PR or its CI. The workflow uses a disposable PostgreSQL 17/PostGIS container and synthetic fixtures only.
 
 No Production changes are performed by this PR or its CI. The workflow uses a disposable PostgreSQL 17/PostGIS container and synthetic fixtures only.
 
