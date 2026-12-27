@@ -81,3 +81,14 @@ A fresh-context reviewer/subagent and `/code-review` / `/security-review` comman
 ### Current verdict
 
 **Not ready to merge.** The implementation and disposable tests pass, but the PR remains Draft because Prototype validation, migration-ledger provenance reconciliation, explicit Production rollout approval, independent review, and preview/browser verification are outstanding.
+
+
+| F-012 | Minor | `tests/sql/b4_assertions.sql` (superseded Tier-B review-queue assertion) | The new assertion initially queried the admin-only review view while running as the database owner, so the view correctly returned no rows and the test failed. | Move the assertion into the authenticated-admin transaction with the admin JWT claim. This validates the actual operator access contract rather than bypassing it. | Fixed; B4 PostGIS run #35 passed on current branch head. |
+
+### Final current-head verification
+
+- Current branch head at final B4 run: `1c08401f41c2f65da9169691508b7cea8174bb84`.
+- Unit Tests run #816 passed 1,054 tests with 3 skipped; frontend type-check/build passed. The only later code change before B4 run #35 was SQL assertion placement.
+- B4 PostGIS run #35 passed, including A–J lifecycle cases, admin-only review queue, explicit superseded Tier-B visibility, public view contracts, and Realtime publication assertions.
+- F-010, F-011, and F-012 are fixed. No new Critical or Major code defect was found in the manual review.
+- F-001, F-005, F-006, and F-008 remain open as Production/environment rollout gates. F-007 and F-009 remain environment/reviewer limitations.
