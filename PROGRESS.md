@@ -11,47 +11,57 @@
 
 | Phase | Status | Evidence / remaining work |
 |---|---|---|
-| 0 — Repository and migration baseline | Done | Read the plan, README, AGENTS.md, agent.md, git log, branch/PR state, migration files and CI. CLAUDE.md is absent. PROGRESS.md was absent on main and is created here. Baseline Python tests and new Bun frontend CI checks run in GitHub Actions; no local checkout is mounted. |
-| 1 — B4 regression coverage audit | Done | Existing Python coverage verified for A–F. Added executable SQL cases for A–H, including database persistence, invalid partial replacement, preservation, healthy re-parse, and transaction rollback. |
-| 2 — PostgreSQL/PostGIS execution validation | Partial | Merged B4 and follow-up migrations applied successfully to a disposable PostgreSQL 17/PostGIS fixture; lifecycle and metadata assertions passed in run #796. Full Supabase Prototype execution remains blocked because both connected Prototype projects are inactive and no scratch credentials were provided. |
-| 3 — Supabase security and access review | Partial | Production catalog, grants, RLS, views, RPCs, Realtime publication, and advisors reviewed read-only. Added migrations for view invoker security, admin-only review queue, and Realtime publication. Disposable role tests passed in run #796; final Realtime migration rerun #799 is pending. No Production migration or policy change was applied. |
-| 4 — Integration and compatibility review | Partial | Reviewed backend consumers and the public frontend repository read-only. Found and fixed missing review-queue columns/id expected by `fetchReviewQueueRows()`. Added Realtime membership migration; final verification is pending in run #799. |
-| 5 — Full regression and verification | Partial | Python unit tests, Bun install, type-check/lint, production build, and B4 PostGIS suite passed in run #796. Three live Supabase E2E tests were skipped because no scratch Supabase credentials/environment were available. Final Realtime CI run #799 is pending. |
-| 6 — Documentation and single implementation PR | Partial | Plan, progress log, review findings, migrations and tests are committed to one branch and one draft PR (#146). Independent review and preview/browser verification are unavailable; migration-ledger drift and Prototype validation remain blockers. |
+| 0 — Repository and migration baseline | Done | Read plan, README, AGENTS.md, agent.md, git log, branches/PRs, migrations and CI. CLAUDE.md is absent. Baseline Python tests and frontend checks run through GitHub Actions. No local checkout is mounted. |
+| 1 — B4 regression coverage audit | Done | Existing Python coverage verified for A–F. Added executable SQL tests for A–H, including persistence, invalid partial replacement, preservation, healthy re-parse, and rollback. |
+| 2 — PostgreSQL/PostGIS execution validation | Partial | Merged B4 and additive migrations executed successfully in disposable PostgreSQL 17/PostGIS. Supabase-specific validation with real auth/Realtime services remains blocked because both Prototype projects are inactive and scratch credentials were not provided. |
+| 3 — Supabase security and access review | Partial | Production schema, RLS, grants, views, RPCs, advisors and Realtime reviewed read-only. Code fixes and disposable role/publication assertions pass. Production security/Realtime migrations remain unapplied pending explicit approval. |
+| 4 — Integration and compatibility review | Done | Reviewed frontend review-queue consumer; fixed missing view columns and `id` alias. Added and verified warning/geometry publication while preserving public archive/unverified views. |
+| 5 — Full regression and verification | Partial | Unit tests, Bun install/type-check/build, and final logical-replication PostGIS suite passed. Three live Supabase E2E tests are skipped because no scratch Supabase credentials/environment were provided. |
+| 6 — Documentation and single implementation PR | Partial | Plan, PROGRESS.md, REVIEW_FINDINGS.md and all implementation changes are in one draft PR (#146). Independent review and preview/browser verification are unavailable; Production ledger/Prototype blockers remain. |
 
 ## Step 0 — Baseline
 
 - Main/base SHA at PR creation: `fb7b4a4c8a4aab352b5ba82f7cc8c062e30dc3b8`.
-- Read `docs/NAVAREA_B4_COMPLETION_PLAN.md`, `README.md`, `AGENTS.md`, `agent.md`, current migration files, tests, package scripts, CI workflows, and recent Git history.
+- Read `docs/NAVAREA_B4_COMPLETION_PLAN.md`, `README.md`, `AGENTS.md`, `agent.md`, migration files, tests, package scripts, CI workflows, and recent Git history.
 - `CLAUDE.md` is absent.
 - Main baseline Unit Tests run #777 / run ID `49526628693`: success; 1,054 tests, 3 skipped.
-- Original CI ran Python unittest discovery only. `.github/workflows/tests.yml` now also runs the disposable PostGIS suite and frontend Bun checks.
-- Package scripts: `lint = tsc --noEmit`; `build = tsc && vite build`.
-- No repository checkout is mounted in the execution container (`git rev-parse --is-inside-work-tree` returned “not a git repository”). Dependency installation, tests, type-check, build, and SQL execution therefore ran through GitHub Actions rather than local shell commands.
-- GitHub Actions run #796 / run ID `52062049974`: Python tests, disposable PostgreSQL 17/PostGIS integration suite, Bun install, TypeScript check, and production build all passed. Three live Supabase E2E tests remain skipped due to missing scratch Supabase credentials.
-- Latest CI run #799 / run ID `52062160184` includes the final Realtime publication change. It is currently pending with no jobs started; superseded run #798 remains in progress with its unittest job not yet reporting steps. Do not claim #799 passed until its result is available.
+- PR Unit Tests run #804 / run ID `52062693865`: success; 1,054 tests, 3 skipped. The three skipped cases are live Supabase E2E tests requiring scratch Supabase credentials.
+- Frontend job in run #804: Bun install, `bun run lint` (TypeScript check), and `bun run build` all passed.
+- B4 PostGIS workflow run #8 / run ID `52062693823`: success on final code commit `2e69748798fb2c3e043c681766bf77fbc1184fdc`. It ran PostgreSQL 17/PostGIS with `wal_level=logical`, applied the merged B4 and all four additive migrations, and passed A–H lifecycle, rollback, metadata, view, role-access, and Realtime publication assertions.
+- The expected invalid-GeoJSON warning is emitted by the negative test case; it is not a test failure.
+- No repository checkout is mounted in the execution container (`git rev-parse --is-inside-work-tree` returned “not a git repository”). Dependency installation and all executable checks therefore ran through GitHub Actions.
+- The standalone B4 workflow was separated from the Unit Tests workflow to avoid its concurrency queue being held by a superseded run. Both final workflows completed successfully.
 
 ## Phase 1 — B4 regression audit
 
-Existing Python tests in `tests/test_triage_contract_alignment.py` and related modules cover tier classification and payload construction for clean polygon, corridor, sweep, incomplete-zone, repaired geometry, and no-geometry cases. They did not execute the actual database RPC for invalid replacement/preservation and healthy replacement.
+Existing Python tests in `tests/test_triage_contract_alignment.py` and related modules covered tier classification and payload construction for clean polygon, corridor, sweep, incomplete-zone, repaired geometry, and no-geometry cases. They did not execute the actual database RPC for invalid replacement/preservation and healthy replacement.
 
 Added:
 - `tests/sql/b4_bootstrap.sql` — isolated Supabase-like schema, roles, policies, views and publication fixture.
-- `tests/sql/b4_assertions.sql` — executable A–H lifecycle, metadata, rollback, review-queue, RLS, and Realtime assertions.
-- `tests/sql/run_b4_postgis.sh` — applies the relevant merged and additive migrations to a disposable database.
-- PostGIS CI job in `.github/workflows/tests.yml`.
+- `tests/sql/b4_assertions.sql` — executable A–H lifecycle, metadata, rollback, review-queue, RLS and Realtime assertions.
+- `tests/sql/run_b4_postgis.sh` — applies relevant merged and additive migrations to a disposable database.
+- `.github/workflows/b4-postgis-integration.yml` — independent PostGIS integration workflow.
+- Frontend Bun type-check/build job in `.github/workflows/tests.yml`.
 
-**Phase 1 complete.** The B4 A–H database assertions passed in run #796.
+**Phase 1 complete.** All A–H database assertions passed in B4 PostGIS workflow run #8.
 
 ## Phase 2 — PostgreSQL/PostGIS execution
 
-New additive migrations:
+Additive migrations:
 - `20261227090000_b4_atomic_geometry_replacement.sql`
 - `20261227090500_security_invoker_warning_views.sql`
 - `20261227091000_restrict_public_warning_reads.sql`
 - `20261227092000_publish_warning_realtime.sql`
 
-The disposable suite confirmed the B4 RPC and the first three migrations, including atomic replacement, Tier C fallback, view security, role access, and frontend view-column contract, in run #796. The final Realtime migration is included in pending run #799.
+The disposable suite verified:
+- Invalid partial replacement discards candidate rows and preserves the previous complete geometry set.
+- The warning is routed to Tier B with the preservation flag.
+- A healthy re-parse atomically replaces the old geometry and clears preservation state.
+- No accepted/prior geometry results in Tier C with a whitelisted reason.
+- Failed master update rolls back without changing master/geometry state.
+- Corridor/sweep metadata persists in tables and active-spatial view.
+- Review queue and view security/role contracts hold.
+- Realtime publication includes warning/geometry tables with logical replication enabled, and excludes audit/admin tables.
 
 The connected Supabase projects report Production as ACTIVE_HEALTHY and both Prototype projects as INACTIVE. No Production writes or migration applications were performed. The SQL fixture stubs Supabase auth helpers and is not a substitute for a Prototype validation run.
 
@@ -59,19 +69,21 @@ The connected Supabase projects report Production as ACTIVE_HEALTHY and both Pro
 
 Read-only Production evidence:
 - RLS is enabled on `nav_warnings`, `nav_warning_geometries`, and audit tables.
-- Before this PR, `nav_warnings_active_spatial` and `nav_warnings_review_queue` did not have `security_invoker=true`; the review queue was therefore exposed through a default security-definer view. An anon-role query returned 39 rows.
-- The `20261115_warning_severity_contract.sql` migration recreates the active-spatial and review-queue views after the earlier `20261113_views_security_invoker.sql` migration. A later additive migration now reasserts invoker semantics for all four public warning views.
-- The review queue is now admin-gated, anon/PUBLIC SELECT is revoked only on that view, and authenticated-admin/service-role access is retained.
-- The public active, unverified-spatial and archive view contracts and the existing public base-table read policies are preserved.
+- Before this PR, `nav_warnings_active_spatial` and `nav_warnings_review_queue` did not have `security_invoker=true`; the review queue was exposed through a default security-definer view. An anon-role query returned 39 rows.
+- `20261115_warning_severity_contract.sql` recreates active-spatial and review-queue views after the earlier `20261113_views_security_invoker.sql` migration. The new additive migration reasserts invoker semantics for all four public warning views.
+- The review queue is admin-gated; anon/PUBLIC SELECT is revoked only on that view. Authenticated-admin and trusted service-role access are retained.
+- Public active, unverified-spatial and archive view contracts and base-table read policies are preserved.
 - `nav_warning_audits`, `parsing_audit_runs`, and `parsing_correction_proposals` have RLS enabled and no anon/authenticated SELECT grants; service_role retains access.
-- Production `supabase_realtime` currently includes `manual_ingest_queue` only. The final additive migration adds `nav_warnings` and `nav_warning_geometries`, while leaving audit/admin tables unpublished. The migration is covered by the pending run #799.
-- Supabase advisors report additional pre-existing issues (including `spatial_ref_sys` RLS/extension placement, multiple permissive policies, unindexed foreign keys, and duplicate indexes). These are recorded as out-of-scope baseline findings; no unrelated security policy was changed.
+- Production `supabase_realtime` currently includes `manual_ingest_queue` only. The additive migration adds `nav_warnings` and `nav_warning_geometries`, while audit/admin tables remain unpublished. Disposable publication and `wal_level=logical` assertions passed.
+- Supabase advisors report other pre-existing issues (including `spatial_ref_sys` RLS/extension placement, multiple permissive policies, unindexed foreign keys, and duplicate indexes). These are recorded as out-of-scope baseline findings; no unrelated policy was changed.
+
+Live Supabase auth/Realtime delivery remains untested because no active Prototype or scratch credentials are available. Production security and Realtime migrations remain unapplied pending explicit approval.
 
 ## Phase 4 — Consumer compatibility
 
-Read-only review of `alfredpanakkal/helm.navwarning` found that `fetchReviewQueueRows()` selects `id`, `area_text`, `categories`, `duplicate_of_id`, `valid_from`, `valid_to`, and `updated_at`, while the database view exposed none of those columns. The additive review-queue migration preserves existing column order and appends the missing fields plus `id`. The disposable admin-role assertion executed this contract successfully in run #796.
+Read-only review of `alfredpanakkal/helm.navwarning` found that `fetchReviewQueueRows()` selects `id`, `area_text`, `categories`, `duplicate_of_id`, `valid_from`, `valid_to`, and `updated_at`, while the database view exposed none of those columns. The additive review-queue migration preserves existing column order and appends the missing fields plus `id`. The disposable admin-role assertion executed the complete column contract successfully.
 
-The public frontend also subscribes to `nav_warnings` and `nav_warning_geometries`; the Production publication did not include those tables. The additive Realtime migration addresses that gap; run #799 is pending.
+The public frontend also subscribes to `nav_warnings` and `nav_warning_geometries`; the Production publication did not include those tables. The additive Realtime migration now adds them idempotently and is covered by the final logical-replication PostGIS run.
 
 No changes were made to the external frontend repository.
 
@@ -86,7 +98,7 @@ This drift must be reconciled manually before any Production migration. Do not a
 
 ## Vercel, browser and independent review
 
-- Vercel's `helm.warning` project is connected to `alfredpanakkal/helm.navwarning`, not `alfredpanakkal/Helm.Warning.Backend`. A project lookup for the backend repository returned no connected Vercel project; therefore PR #146 has no Vercel preview deployment.
+- Vercel's `helm.warning` project is connected to `alfredpanakkal/helm.navwarning`, not `alfredpanakkal/Helm.Warning.Backend`. A project lookup for the backend repository returned no connected Vercel project; PR #146 therefore has no Vercel preview deployment.
 - The available Browser connector can inspect existing tabs but cannot navigate to a new preview in this session. No browser-flow test is claimed.
 - No independent subagent or `/code-review` / `/security-review` command is available. A manual chunked review and Supabase advisor review were performed; an independent review remains outstanding.
 
@@ -104,20 +116,12 @@ This drift must be reconciled manually before any Production migration. Do not a
 - No Production writes, migrations, security-policy changes, Realtime publication changes, or migration-ledger repairs.
 - No secrets or credentials not explicitly provided were used.
 - No inactive Prototype project was activated and no paid project/branch was created.
-- PR #146 remains a draft until the final CI run, Prototype validation, independent review, and preview/browser requirement are resolved.
-
-## Commits
-
-- `a1d223c76a76ad9fafcfe20d76e0f504557c5085` — merge plan branch into build/integration.
-- `3c5fc277afd49bc5b4dd12cb766a6f4195f24b72` — plan content.
-- `ca80b90410b5fa1a24f9ba14950ea53e8fa825ce` — original plan file.
-- Subsequent implementation commits are recorded in PR #146; each implementation commit uses a `Phase X:` prefix.
+- PR #146 remains a draft until Prototype validation, Production ledger reconciliation, independent review, and preview/browser requirements are resolved.
 
 ## Current blockers
 
-1. Final CI run #799 is pending; no result is claimed.
-2. Supabase Prototype is inactive and live E2E tests are skipped for lack of scratch credentials.
-3. Production migration ledger has drift and requires manual reconciliation.
-4. Production security and Realtime migrations require explicit approval before application.
-5. No Vercel preview for this backend repository and no browser navigation context.
-6. Independent fresh-context reviewer is unavailable; PR remains draft.
+1. Supabase Prototype validation requires an active Prototype and scratch credentials.
+2. Production migration-ledger drift requires manual reconciliation.
+3. Production security/Realtime migrations require explicit approval before application.
+4. No Vercel preview exists for this backend repository; browser verification is unavailable.
+5. Independent fresh-context reviewer is unavailable; PR remains draft.
