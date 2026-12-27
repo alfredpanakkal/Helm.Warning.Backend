@@ -16,18 +16,19 @@ for migration in \
   migrations/20261112_triage_contract_alignment.sql \
   migrations/20261113_views_security_invoker.sql \
   migrations/20261113_tier_a_qa_flag_parity.sql \
-  migrations/20261115_warning_severity_contract.sql \
-  migrations/20261120180000_harden_remaining_public_views.sql
+  migrations/20261115_warning_severity_contract.sql
 do
   echo "Applying disposable migration fixture: $migration"
   psql -X -v ON_ERROR_STOP=1 -f "$migration"
 done
 
-# The later severity migration creates the archive/unverified views.
+# The severity migration creates these views. Their public SELECT grants must
+# exist before the later migration validates that compatibility contract.
 psql -X -v ON_ERROR_STOP=1 <<'SQL'
 GRANT SELECT ON public.nav_warnings_archive, public.nav_warnings_unverified_spatial
 TO anon, authenticated;
 SQL
 
+psql -X -v ON_ERROR_STOP=1 -f migrations/20261120180000_harden_remaining_public_views.sql
 psql -X -v ON_ERROR_STOP=1 -f tests/sql/b4_assertions.sql
 echo "B4 PostgreSQL/PostGIS integration assertions passed."
