@@ -128,6 +128,20 @@ class TestCrossRefs(unittest.TestCase):
         refs = extract_cross_refs(self.blocks["NAVAREA XII 151/26"])
         self.assertFalse([r for r in refs if r["kind"] == "cancellation"])
 
+
+    def test_shorthand_and_separated_cancellation_refs(self):
+        block = {
+            "warning_id": "NAVAREA XII 415/26",
+            "year": "26",
+            "header_refs": [],
+            "raw_text": "NAVAREA XII 415/26\\n"
+                        "CANCEL NAVAREA XII 559/25, 032/26 AND THIS MSG",
+        }
+        cancels = [r for r in extract_cross_refs(block)
+                   if r["kind"] == "cancellation"]
+        self.assertEqual([(r["number"], r["year"]) for r in cancels],
+                         [("559", "25"), ("032", "26")])
+
     def test_non_numeric_header_tokens_ignored(self):
         refs = extract_cross_refs(self.blocks["NAVAREA XII 88/26"])
         self.assertEqual(refs, [])  # "(GEN)" is a category code, not a warning ref
