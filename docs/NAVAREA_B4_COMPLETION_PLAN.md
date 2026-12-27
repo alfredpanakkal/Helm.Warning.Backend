@@ -1,0 +1,143 @@
+# NAVAREA B4 Completion and Production-Readiness Plan
+
+**Status:** Planning / not yet implemented  
+**Target:** One implementation pull request  
+**Repository:** `alfredpanakkal/Helm.Warning.Backend`  
+**Base:** `main`  
+**Working branch:** `feat/navarea-b4-completion` (implementation branch; this planning PR is separate)
+
+## 1. Objective
+
+Complete the remaining B4 validation and production-readiness work without duplicating changes already merged in PR #109. Verify the merged Python/PostgreSQL publication contract against an executable PostgreSQL/PostGIS environment, close any remaining regression and security gaps, and deliver the outstanding work in one implementation PR.
+
+Use ChatGPT and the connected GitHub and Supabase capabilities for repository inspection, code review, SQL/schema inspection, security-advisor review, and PR management. Use GitHub Actions for repeatable repository tests and database execution checks. Do not introduce another AI provider or external agent into this workflow.
+
+## 2. Verified starting point
+
+- PR #109, **feat(triage): align B4 triage and geometry publication contracts**, is closed and merged.
+- PR #109 added the B4 triage/publication contract, additive migration work, expanded active-spatial and review-queue metadata, and focused regression coverage.
+- PR #109 explicitly states that its migration was reviewed but **not applied**; PostgreSQL execution validation remained outstanding.
+- The only currently open PR found during planning is #143, which concerns backup/release reliability and is unrelated. Leave it unchanged.
+- Therefore, this plan treats the merged #109 implementation as the baseline and prioritizes validating it, then filling only demonstrable gaps.
+
+## 3. Phased implementation
+
+### Phase 0 — Repository and migration baseline
+
+- Read `AGENTS.md`, current progress/phase documentation, migration conventions, and relevant B4 source/tests.
+- Inspect the merge commit and files from PR #109; identify the exact migration and existing test coverage.
+- Inspect current `main`, open PRs, workflow configuration, and repository test commands.
+- Inspect the Supabase schema and migration ledger in read-only mode.
+- Record a baseline of tests, schema state, migration state, and outstanding review findings before editing.
+
+**Exit criteria:** A concise gap list distinguishes already-implemented work from work still required. No production writes or migrations.
+
+### Phase 1 — B4 regression coverage audit
+
+Audit existing coverage before adding tests. Ensure the following behaviours are covered; add only missing cases:
+
+1. Valid operational polygon is eligible for Tier A.
+2. Valid corridor is eligible for Tier A and persists corridor clearance metadata.
+3. Valid sweep geometry is eligible for Tier A and persists sweep metadata.
+4. Incomplete or partial geometry is routed to Tier B.
+5. Repaired/inferred/AI-derived geometry is routed to Tier B where required by the publication contract.
+6. No valid operational geometry is routed to Tier C with a valid whitelisted `unplotted_reason`.
+7. An invalid replacement does not destroy or overwrite the previously valid geometry.
+8. A healthy re-parse replaces geometry and metadata atomically and clears stale preservation/review state as specified.
+
+Also verify tier assignment and payload construction agree, and that superseded warnings retain the intended review/audit information.
+
+**Exit criteria:** Every case has a focused automated regression test, or is explicitly documented as already covered by an existing test. No redundant test suite.
+
+### Phase 2 — PostgreSQL/PostGIS execution validation
+
+- Validate the PR #109 migration against a disposable PostgreSQL/PostGIS database configured to match the relevant Supabase schema objects, extensions, roles, and helper functions.
+- Execute the migration in that disposable environment; do not apply it to Production.
+- Verify the Tier-A QA-flag constraint and allowed reason vocabulary.
+- Verify `corridor_clearance_nm` and sweep/geometry metadata are persisted and exposed by the active spatial view.
+- Verify Tier-B active/superseded records appear in the review queue with QA and audit metadata.
+- Exercise the lifecycle-safe geometry upsert path: successful replacement, invalid replacement, and rollback/error paths.
+- Confirm transaction atomicity and preservation of the previous valid geometry on failed replacement.
+- Record any differences between the disposable schema and the live Supabase schema.
+
+**Exit criteria:** Migration applies cleanly in the disposable database and executable SQL assertions pass. If Supabase-specific behaviour cannot be reproduced locally, mark that exact check as requiring a Prototype-only validation step; do not claim it passed.
+
+### Phase 3 — Supabase security and access review
+
+Use the connected Supabase capabilities in read-only mode first:
+
+- Inspect RLS enablement and policies for affected tables and views.
+- Verify anonymous users cannot access private warning, audit, admin, or review-queue data.
+- Verify authenticated access follows intended role boundaries.
+- Inspect views and RPCs for security-invoker/definer behaviour and unintended privilege escalation.
+- Review grants on affected tables, views, functions, and exposed schemas.
+- Review Realtime publication exposure for affected tables.
+- Run available Supabase security/performance advisors and triage findings relevant to this change.
+
+Do not weaken RLS, expose service-role credentials, or change unrelated policies. Any necessary security migration must be minimal, justified, tested, and included in the single implementation PR.
+
+**Exit criteria:** No unresolved critical/high security issue introduced by the B4 changes; remaining pre-existing findings are documented separately.
+
+### Phase 4 — Integration and compatibility review
+
+- Review PR #109's merged implementation against current `main`; do not reopen or recreate it.
+- Confirm current parser, triage, persistence, view, and review-queue consumers remain compatible.
+- Check existing warning lifecycle semantics and ensure no valid geometry or warning record is deleted as a side effect.
+- Check migration ordering and naming against the repository's current conventions and the live migration ledger.
+- Resolve only issues directly required for B4 completion and production readiness.
+
+**Exit criteria:** No duplicate migration, incompatible payload change, or unintended lifecycle behaviour.
+
+### Phase 5 — Full regression and verification
+
+Run the repository's documented checks, including as applicable:
+
+- Full Python unit-test discovery.
+- Focused B4 and geometry persistence tests.
+- Frontend tests and TypeScript/build checks if affected.
+- Migration execution and SQL assertions in the disposable database.
+- RLS/access tests and security-advisor review.
+- Workflow/YAML validation for any changed automation.
+
+Capture exact commands, results, skipped checks, and workflow run links. Do not describe a skipped or unavailable live-database check as passed.
+
+**Exit criteria:** All required checks pass, or any external prerequisite is explicitly listed with evidence and a safe follow-up.
+
+### Phase 6 — Documentation and single implementation PR
+
+- Update `PROGRESS.md` (or the repository's current progress log) with phase-by-phase evidence.
+- Update the relevant plan/technical documentation with migration execution results, schema expectations, security findings, and known limitations.
+- Keep `AGENTS.md` aligned only if the workflow or safety rules materially change.
+- Open one implementation PR containing all code, tests, and required migration/documentation changes.
+- Include a concise summary, test evidence, migration notes, Supabase validation status, and explicit review checklist.
+- Keep the implementation PR open until CI, review, and required Prototype validation are complete.
+
+**Exit criteria:** One reviewable implementation PR contains all required work and complete verification evidence.
+
+## 4. Safety constraints
+
+- Never delete warnings, parsed records, or previously valid geometry to make a test pass.
+- Invalid replacement must preserve the previous valid geometry and must not partially update metadata.
+- No Production migration, write, repair, or schema mutation during planning or local validation.
+- Do not apply a Supabase migration until the disposable execution checks pass and explicit approval is given for the target environment.
+- Do not weaken RLS or expose service-role credentials.
+- Keep fixtures and destructive lifecycle tests isolated from live data.
+- Preserve unrelated open PRs, including PR #143.
+- Avoid unrelated parser redesign, feature work, and UI changes.
+
+## 5. Definition of done
+
+- [ ] Phase 0 baseline and gap list recorded.
+- [ ] All eight B4 regression behaviours covered by existing or newly added tests.
+- [ ] PR #109 migration executes successfully in a disposable PostgreSQL/PostGIS environment.
+- [ ] Geometry replacement/preservation and metadata assertions pass.
+- [ ] Active-spatial and Tier-B review-queue contracts verified.
+- [ ] RLS, grants, RPC/view security, and Realtime exposure reviewed.
+- [ ] Full applicable test/build suite passes.
+- [ ] No unintended production data or schema changes.
+- [ ] Progress and technical documentation updated with evidence.
+- [ ] One implementation PR opened and ready for review.
+
+## 6. Execution protocol
+
+Work in the order above. Before each phase, state its scope and acceptance checks. Make minimal changes, verify each change, and update the progress log with evidence. If a check depends on unavailable credentials or environment access, report it as blocked rather than simulate success. Do not merge the implementation PR or apply a Production migration without the required review and explicit approval.
