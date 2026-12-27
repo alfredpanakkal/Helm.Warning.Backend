@@ -364,14 +364,15 @@ BEGIN
   -- Reverse only if the row still has this batch's exact applied state.
   INSERT INTO public.nav_warning_audits
     (warning_id,operator_id,previous_tier,new_tier,action,reason,signature_hash,diff_patch)
-  SELECT v_target,'f10-test-reviewer',triage_tier,triage_tier,'REVERSE_CANCEL',
+  SELECT v_target,'f10-test-reviewer',w.triage_tier,w.triage_tier,'REVERSE_CANCEL',
     'Disposable reversal test',md5(v_target::text||v_cancel_audit::text||'reverse'),
     jsonb_build_object('batch_id','F10_REVERSAL_TEST',
       'reversed_cancellation_id',v_cancel_id,
-      'restored_status',diff_patch->>'previous_status',
-      'restored_status_basis',diff_patch->>'previous_status_basis')
-  FROM public.nav_warning_audits
-  WHERE audit_id=v_cancel_audit
+      'restored_status',a.diff_patch->>'previous_status',
+      'restored_status_basis',a.diff_patch->>'previous_status_basis')
+  FROM public.nav_warning_audits a
+  JOIN public.nav_warnings w ON w.id=v_target
+  WHERE a.audit_id=v_cancel_audit
   RETURNING audit_id INTO v_reverse_audit;
 
   UPDATE public.nav_warnings w
