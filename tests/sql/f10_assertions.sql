@@ -48,6 +48,17 @@ BEGIN
     -- Identical source re-runs update the observation count, not create duplicates.
     PERFORM public.upsert_nav_warning(v_payload);
 
+    -- Run-specific envelope metadata is not part of the source revision.
+    -- A new generation/run ID alone must deduplicate to the same review item.
+    v_payload := v_payload || jsonb_build_object(
+      'run_metadata', jsonb_build_object(
+        'generation_id', 'f10-run-002',
+        'started_at', '2026-12-27T12:00:00Z',
+        'attempt', 2
+      )
+    );
+    PERFORM public.upsert_nav_warning(v_payload);
+
     -- A genuinely changed source revision must create a second review item.
     v_payload := jsonb_set(v_payload, '{master,title}', to_jsonb('Second source revision'::text));
     v_payload := jsonb_set(v_payload, '{master,raw_text}', to_jsonb('Second source bulletin text'::text));
@@ -61,7 +72,7 @@ BEGIN
          SELECT 1 FROM public.nav_warning_source_revisions
          WHERE warning_id=v_verified_id
            AND incoming_payload #>> '{master,title}'='Scraper replacement title'
-           AND seen_count=2 AND review_status='pending'
+           AND seen_count=3 AND review_status='pending'
        )
        OR NOT EXISTS (
          SELECT 1 FROM public.nav_warning_source_revisions
