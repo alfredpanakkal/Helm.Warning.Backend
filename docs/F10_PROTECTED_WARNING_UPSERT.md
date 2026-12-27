@@ -10,12 +10,12 @@ When a conflict is protected, the function returns the existing warning UUID and
 
 The standard sync engine does not route source cancellation through `upsert_nav_warning`:
 
-- Explicit CANCEL cross-references are resolved in `shared.sync_engine.resolve_cancel_cross_refs` and applied as a status-only update with `status_basis = 'cancelled_by_cross_reference'`.
+- Explicit CANCEL cross-references are resolved in `shared.sync_engine.resolve_cancel_cross_refs`. The status-only update with `status_basis = 'cancelled_by_cross_reference'` is audit-first and is applied only when `SYNC_APPLY_CANCEL_REFS=1`; the repository default is off. If unset, the resolver logs the evidence but leaves the target active. F10 does not change this existing gate.
 - Credible complete-snapshot absence uses a status-only update with `status_basis = 'source_absence_verified_snapshot'`.
 - Expiry uses a status-only update with `status_basis = 'expired_by_validity'`.
 - NAVAREA IV, VIII, and XII source-specific cross-reference passes use direct status updates to `superseded` and demote Tier A to Tier B where required by the database CHECK.
 
-These lifecycle writes remain separate from scraper upserts. F10 does not prevent them. The PostGIS regression test verifies that a verified warning can still be source-cancelled and that its admin QA flag and geometry remain intact.
+These lifecycle writes remain separate from scraper upserts. F10 does not prevent them. The PostGIS regression test verifies that the database accepts the verified-warning status-only cancellation patch and preserves its admin QA flag and geometry. Before expecting explicit CANCEL cross-references to transition rows in Production, verify the scraper Actions environment has `SYNC_APPLY_CANCEL_REFS=1`. I did not enable it; changing that default is a separate operational decision because it activates source-driven cancellations.
 
 ## Other write paths reviewed
 
@@ -70,7 +70,7 @@ The Production audit table contains human verification and correction events for
 3. Apply only `migrations/20261227080000_f10_protect_admin_managed_warnings.sql` as a single transaction. Do not apply PR #146 migrations, run a full migration batch, or modify the migration ledger manually.
 4. Read back `pg_get_functiondef` and verify the conflict predicate, null-return early exit, and B4 `v_failed` preservation branch are present.
 5. Run read-only checks for protected row counts and confirm no protected row's title, QA flags, status, or geometry changed during deployment.
-6. Resume ingestion and monitor the next successful source run, confirming ordinary upserts still work and source CANCEL/supersession status transitions still apply.
+6. Before resuming, inspect the scraper Actions environment for `SYNC_APPLY_CANCEL_REFS`. If it is unset/off, explicit CANCEL cross-references remain audit-only; do not mistake that existing gate for an F10 regression. Enabling it requires a separate explicit operational approval. Then monitor the next source run, confirming ordinary upserts still work and status-only cancellation/supersession paths remain available.
 7. Keep PR #146 unmerged until its later function replacement carries the same F10 guard.
 
 No Production changes are performed by this PR or its CI. The workflow uses a disposable PostgreSQL 17/PostGIS container and synthetic fixtures only.
