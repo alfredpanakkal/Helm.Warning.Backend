@@ -37,7 +37,7 @@ BEGIN
         v_valid_to := NULL;
     END;
 
-    INSERT INTO public.nav_warnings (
+    INSERT INTO public.nav_warnings AS current_warning (
         canonical_id, navarea, title, area_text, categories, severity, status,
         triage_tier, data_quality, parsing_method, qa_flags,
         unplotted_reason, valid_from, valid_to, raw_text, source_id
@@ -75,7 +75,42 @@ BEGIN
         raw_text = EXCLUDED.raw_text,
         source_id = EXCLUDED.source_id,
         updated_at = now()
+    -- Preserve the same F10 protection when this later B4 function replaces
+    -- the function installed by F10.
+    WHERE NOT (
+        COALESCE(current_warning.qa_flags, '[]'::jsonb)
+            ?| ARRAY['edited_by_admin', 'verified_by_admin']
+        OR current_warning.status = 'superseded'
+    )
     RETURNING id INTO v_id;
+
+    -- A protected conflict returns no row. Queue the incoming source revision
+    -- and exit before any B4 geometry replacement or triage mutation.
+    IF v_id IS NULL THEN
+        SELECT id
+          INTO v_id
+          FROM public.nav_warnings
+         WHERE canonical_id = v_master->>'canonical_id';
+
+        IF v_id IS NULL THEN
+            RAISE EXCEPTION 'Warning upsert did not return or resolve an ID';
+        END IF;
+
+        INSERT INTO public.nav_warning_source_revisions AS existing_revision (
+            warning_id, canonical_id, source_id, revision_hash, incoming_payload
+        ) VALUES (
+            v_id,
+            v_master->>'canonical_id',
+            v_master->>'source_id',
+            md5(p_payload::text),
+            p_payload
+        )
+        ON CONFLICT (warning_id, revision_hash) DO UPDATE
+           SET last_seen_at = now(),
+               seen_count = existing_revision.seen_count + 1;
+
+        RETURN v_id;
+    END IF;
 
     v_existing := (
         SELECT count(*) FROM public.nav_warning_geometries WHERE warning_id = v_id
