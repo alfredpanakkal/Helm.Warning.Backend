@@ -29,6 +29,8 @@ STABLE
 AS $function$
   SELECT COALESCE(auth.jwt()->'app_metadata'->>'role' = 'admin', false);
 $function$;
+REVOKE ALL ON FUNCTION public.is_admin() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.is_admin() TO authenticated;
 
 CREATE TABLE public.nav_warnings (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
