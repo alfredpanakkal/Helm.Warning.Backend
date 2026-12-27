@@ -448,8 +448,8 @@ BEGIN
   v_reviewer := NULLIF(btrim(current_setting('app.navarea_cancel_reviewer_id',true)),'');
   IF v_reviewer IS NULL
      OR upper(v_reviewer) IN ('REPLACE_WITH_REAL_REVIEWER_ID','TODO','UNKNOWN','PLACEHOLDER')
-     OR v_reviewer !~ '^[A-Za-z0-9._@:-]{3,128}
- THEN
+     OR length(v_reviewer) < 3
+     OR length(v_reviewer) > 128 THEN
     v_placeholder_rejected := true;
   END IF;
   IF NOT v_placeholder_rejected THEN
