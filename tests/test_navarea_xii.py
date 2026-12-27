@@ -134,7 +134,7 @@ class TestCrossRefs(unittest.TestCase):
             "warning_id": "NAVAREA XII 415/26",
             "year": "26",
             "header_refs": [],
-            "raw_text": "NAVAREA XII 415/26\\n"
+            "raw_text": "NAVAREA XII 415/26\n"
                         "CANCEL NAVAREA XII 559/25, 032/26 AND THIS MSG",
         }
         cancels = [r for r in extract_cross_refs(block)
@@ -150,7 +150,7 @@ class TestCrossRefs(unittest.TestCase):
             "warning_id": "NAVAREA IV 1157/26",
             "year": "26",
             "header_refs": [],
-            "raw_text": "NAVAREA IV 1157/26\\nCANCEL NAVAREA IV 1125/26 AND 1127/26",
+            "raw_text": "NAVAREA IV 1157/26\nCANCEL NAVAREA IV 1125/26 AND 1127/26",
         }
         iv_refs = [r for r in iv.extract_cross_refs(iv_block)
                    if r["kind"] == "cancellation"]
@@ -161,7 +161,7 @@ class TestCrossRefs(unittest.TestCase):
             "warning_id": "NAVAREA XII 901/26",
             "year": "26",
             "header_refs": [],
-            "raw_text": "NAVAREA XII 901/26\\nCANCEL NAVAREA XII 883/26, 899/26",
+            "raw_text": "NAVAREA XII 901/26\nCANCEL NAVAREA XII 883/26, 899/26",
         }
         xii_refs = [r for r in extract_cross_refs(xii_block)
                     if r["kind"] == "cancellation"]
