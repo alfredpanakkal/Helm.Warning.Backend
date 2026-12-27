@@ -497,8 +497,11 @@ class TestSupabaseParsingAudit(unittest.TestCase):
 
     # 9. Proposal mode: proposal stored, warning UNCHANGED
     @patch.dict(os.environ, {"GEMINI_API_KEY": "fake-key"})
+    @patch("urllib.request.urlopen")
     @patch("google.genai.Client")
-    def test_proposal_mode_creates_pending_proposal_without_modifying_warning(self, mock_client):
+    def test_proposal_mode_creates_pending_proposal_without_modifying_warning(
+        self, mock_client, mock_urlopen
+    ):
         raw_snippet = "GULF OF MEXICO"
         llm_output = json.dumps([{
             "canonical_id": self.sample_active_warning["canonical_id"],
@@ -511,6 +514,12 @@ class TestSupabaseParsingAudit(unittest.TestCase):
             "requires_review": True
         }])
 
+        verify_resp = MagicMock()
+        verify_resp.read.return_value = json.dumps({
+            "name": "models/gemini-3.8-flash"
+        }).encode("utf-8")
+        verify_resp.__enter__.return_value = verify_resp
+        mock_urlopen.return_value = verify_resp
         mock_client.return_value.models.generate_content.return_value.text = llm_output
 
         rec = dict(self.sample_active_warning)
