@@ -524,7 +524,7 @@ def _extract_cross_refs(raw_text: str, cfg):
     seen = set()
     roman = re.escape(cfg["roman"])
     continuation_re = re.compile(
-        r"^\s*(?:,|AND\b)\s*(?:NAV\s*AREA\s+" + roman
+        r"\s*(?:,|AND\b)\s*(?:NAV\s*AREA\s+" + roman
         + r"\b\s*)?(?:WARNING\s+|MSG\s*)?[-\u2013]?\s*"
         r"(\d{1,4})\s*/\s*(\d{2}|\d{4})(?!\d)",
         re.IGNORECASE,
