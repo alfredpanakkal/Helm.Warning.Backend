@@ -4,7 +4,7 @@
 **Target:** One implementation pull request  
 **Repository:** `alfredpanakkal/Helm.Warning.Backend`  
 **Base:** `main`  
-**Working branch:** `plan/navarea-b4-production-readiness` (continue implementation on this branch so the plan and implementation remain in one PR)
+**Working branch:** `build/integration` (single implementation branch; PR targets `main`)
 
 ## 1. Objective
 
