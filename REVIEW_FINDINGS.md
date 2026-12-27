@@ -24,3 +24,23 @@ Findings from the repository, consumer, database, security, and integration revi
 - Production Realtime currently publishes `manual_ingest_queue` only. The migration adds the two operational warning tables and leaves audit/admin tables unpublished.
 - Supabase advisors also reported unrelated pre-existing findings (including public-schema extension placement, `spatial_ref_sys` RLS, multiple permissive policies, unindexed foreign keys, and duplicate indexes). These were not changed because they are outside this plan.
 - No Production data, schema, RLS policy, migration ledger, or Realtime publication was modified.
+
+
+## Fresh Production recheck — 2026-12-27
+
+A fresh connected-Supabase read-only query reconfirmed the following live Production state:
+
+1. `nav_warnings_active_spatial` and `nav_warnings_review_queue` both have null `reloptions` (no `security_invoker=true`) and both still grant SELECT to `anon`.
+2. `nav_warnings_archive` and `nav_warnings_unverified_spatial` have `security_invoker=true` and anon SELECT grants, consistent with their intended public-view contracts.
+3. The `supabase_realtime` publication contains `manual_ingest_queue` only; `nav_warnings` and `nav_warning_geometries` are still absent.
+4. The Production project is active/healthy. Both connected NAVAREA Prototype projects are inactive.
+5. The live migration ledger remains unchanged from the previously recorded 11 entries; the four repository migration versions listed under F-006 remain absent.
+
+**Interpretation:** F-001 and F-005 are fixed in the PR's migration code and disposable PostGIS tests, but remain open as Production rollout findings. F-006 and F-008 remain open. No Production change was made during this recheck.
+
+### Execution requirements
+
+- F-001: apply and verify the security-invoker and admin-only review queue changes in Prototype first; then Production only after explicit approval.
+- F-005: validate actual Realtime delivery in Prototype; then publish warning and geometry tables in Production only after explicit approval.
+- F-006: reconcile every repository migration with the live ledger before applying any pending migration. Do not perform speculative ledger inserts or mark migrations applied based only on filename similarity.
+- F-008: Prototype remains unavailable until an existing project is restored with approval or another approved scratch environment is provided. No project was restored or created.
