@@ -39,34 +39,37 @@ These lifecycle writes remain separate from scraper upserts. F10 does not preven
 
 ## Migration ledger and deployment
 
-Production's ledger currently ends at `20261120150000`; it does not record the live B4-compatible function definition. The live function itself was read directly and includes the B4 partial-invalid-geometry preservation code. F10 therefore carries that exact live behavior forward and adds only the guard.
+Production's ledger currently ends at `20261120150000`; it does not record the live B4-compatible function definition. The live function itself was read directly and includes the B4 partial-invalid-geometry preservation code. F10 carries that live behavior forward and adds the guard plus the private revision inbox. Supabase CLI v3.8.0 is the current stable release as of 2026-12-27. CLI v3 uses `--remote` and requires `--yes` for unattended hosted mutations.
 
 Apply F10 alone using the exact file below. Do not use `supabase db push` or `supabase migration up` for this hotfix: those commands apply all migrations absent from the remote history, which could also run unrelated pending repository migrations. Supabase documents that `db push` applies all migrations not yet in the remote ledger, while `migration repair` changes only the history record and does not execute SQL ([CLI reference](https://supabase.com/docs/reference/cli/supabase-status), [deployment guide](https://supabase.com/docs/guides/deployment/database-migrations)).
 
-Exact operator sequence, after explicit Production approval. The two F10 SQL files contain no `BEGIN`/`COMMIT` statements and are applied together in one psql transaction:
+Exact operator sequence, after explicit Production approval. Neither F10 SQL file contains its own `BEGIN`/`COMMIT`; apply both together in one psql transaction:
 
 ```bash
-# 1. Confirm the target and inspect local-vs-remote migration history.
+# 1. Confirm target and inspect migration history.
 supabase migration list --remote=ocqpfbkuiomzhbxxvemi
 
-# 2. Apply only this one SQL file. It is transactional (BEGIN/COMMIT).
-psql "$PRODUCTION_DB_URL" -X -v ON_ERROR_STOP=1 \
+# 2. Apply only the two F10 migrations, atomically.
+psql "$PRODUCTION_DB_URL" -X --single-transaction -v ON_ERROR_STOP=1 \
+  -f migrations/20261227070000_f10_source_revision_review_queue.sql \
   -f migrations/20261227080000_f10_protect_admin_managed_warnings.sql
 
-# 3. Stage only this migration for the CLI history-repair command.
+# 3. Stage only these F10 files for the CLI history-repair command.
 mkdir -p supabase/migrations
+cp migrations/20261227070000_f10_source_revision_review_queue.sql \
+  supabase/migrations/20261227070000_f10_source_revision_review_queue.sql
 cp migrations/20261227080000_f10_protect_admin_managed_warnings.sql \
   supabase/migrations/20261227080000_f10_protect_admin_managed_warnings.sql
 
-# 4. Record only F10 as applied. This does not execute SQL.
-supabase migration repair 20261227080000 --status applied \
-  --remote=ocqpfbkuiomzhbxxvemi
+# 4. Record only the two F10 versions as applied (CLI v3 unattended confirmation).
+supabase migration repair 20261227070000 20261227080000 \
+  --status applied --remote=ocqpfbkuiomzhbxxvemi --yes
 
-# 5. Confirm the exact F10 version is recorded.
+# 5. Confirm the exact F10 versions are recorded.
 supabase migration list --remote=ocqpfbkuiomzhbxxvemi
 ```
 
-Do not mark the missing B4 version as applied, do not insert a synthetic B4 ledger row, and do not repair any other version during this rollout. If step 2 succeeds but step 3 fails, stop and repair only the F10 history entry; do not run a full migration batch. After the F10 migration succeeds, verify the installed function definition and run read-only assertions against existing protected records.
+Do not mark the missing B4 version as applied, do not insert a synthetic B4 ledger row, and do not repair any other version during this rollout. If step 2 succeeds but the ledger repair fails, stop and repair only the two F10 history entries; do not run a full migration batch. After the F10 migration succeeds, verify the installed function definition and run read-only assertions against existing protected records.
 
 The F10 versions `20261227070000` and `20261227080000` precede PR #146's `20261227090000`. PR #146's later `CREATE OR REPLACE FUNCTION` migration must carry the same guard and revision-inbox write; otherwise it would replace the protected function with an unguarded one. PR #146 is not changed by this F10 branch.
 
