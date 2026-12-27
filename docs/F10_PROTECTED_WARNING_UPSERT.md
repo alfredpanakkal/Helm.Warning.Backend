@@ -46,7 +46,8 @@ Apply F10 alone using the exact file below. Do not use `supabase db push` or `su
 Exact operator sequence, after explicit Production approval. Neither F10 SQL file contains its own `BEGIN`/`COMMIT`; apply both together in one psql transaction:
 
 ```bash
-# 1. Confirm target and inspect migration history.
+# 1. Confirm the pinned/current CLI version and target migration history.
+supabase --version  # expected: 3.8.0
 supabase migration list --remote=ocqpfbkuiomzhbxxvemi
 
 # 2. Apply only the two F10 migrations, atomically.
@@ -55,6 +56,7 @@ psql "$PRODUCTION_DB_URL" -X --single-transaction -v ON_ERROR_STOP=1 \
   -f migrations/20261227080000_f10_protect_admin_managed_warnings.sql
 
 # 3. Stage only these F10 files for the CLI history-repair command.
+# supabase/config.toml is committed in this branch and contains only a local project_id.
 mkdir -p supabase/migrations
 cp migrations/20261227070000_f10_source_revision_review_queue.sql \
   supabase/migrations/20261227070000_f10_source_revision_review_queue.sql
