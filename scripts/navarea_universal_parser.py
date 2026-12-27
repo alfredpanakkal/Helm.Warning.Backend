@@ -514,15 +514,39 @@ def _extract_title(body: str, cfg) -> str:
 
 
 def _extract_cross_refs(raw_text: str, cfg):
+    """Extract the first fully-qualified CANCEL ref plus shorthand siblings.
+
+    Coordinators commonly write e.g. "CANCEL NAVAREA IX 444/26 AND 445/26"
+    or "CANCEL NAVAREA IX 271/26, 420/26 AND THIS MSG". Every sibling is
+    explicit cancellation evidence and must reach the sync resolver.
+    """
     refs = []
     seen = set()
+    roman = re.escape(cfg["roman"])
+    continuation_re = re.compile(
+        r"^\\s*(?:,|AND\\b)\\s*(?:NAV\\s*AREA\\s+" + roman
+        + r"\\b\\s*)?(?:WARNING\\s+|MSG\\s*)?[-\\u2013]?\\s*"
+        r"(\\d{1,4})\\s*/\\s*(\\d{2}|\\d{4})(?!\\d)",
+        re.IGNORECASE,
+    )
+
     for rex in cfg["cancel_res"]:
         for m in rex.finditer(raw_text or ""):
-            key = (m.group(1), m.group(2))
-            if key in seen:
-                continue
-            seen.add(key)
-            refs.append({"number": m.group(1), "year": normalize_year(m.group(2))})
+            candidates = [(m.group(1), m.group(2))]
+            tail = (raw_text or "")[m.end():]
+            pos = 0
+            while True:
+                cm = continuation_re.match(tail, pos)
+                if not cm:
+                    break
+                candidates.append((cm.group(1), cm.group(2)))
+                pos = cm.end()
+            for number, year in candidates:
+                key = (number, normalize_year(year))
+                if key in seen:
+                    continue
+                seen.add(key)
+                refs.append({"number": number, "year": normalize_year(year)})
     return refs
 
 
