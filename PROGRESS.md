@@ -175,3 +175,75 @@ The connected `list_migrations` result returned the same 11 Production ledger ve
 | Production migration/security approval | **Not yet requested/granted** |
 | PR #146 | Open, draft, unmerged |
 
+
+
+## Autonomous execution continuation — 2026-12-27
+
+### Step 0 refreshed
+
+- Inspected plan authority, progress, README, AGENTS.md, agent.md, migrations, CI, branches, PRs, relevant B4 source/tests, and current PR state. CLAUDE.md is absent.
+- PR #146 remains the only implementation PR, Draft/open/unmerged, from `build/integration` to `main`.
+- Branch compare initially reported 45 commits ahead and 0 behind; no main changes needed merging.
+- The local execution container still has no repository checkout. All current code/test verification therefore ran in GitHub Actions.
+- Added `python -m pip install -r requirements.txt` to Unit Tests CI so the declared Python environment is actually installed before discovery.
+- Current-head Unit Tests run #811 succeeded: 1,054 tests, 3 skipped. Frontend checks in the same run passed.
+- Current-head B4 PostGIS integration run #24 succeeded with logical replication enabled.
+
+### Test-first review additions and fixes
+
+- Added SQL assertions I and J to `tests/sql/b4_assertions.sql` for partial invalid geometry with no prior geometry, and all-invalid geometry with no prior geometry.
+- B4 PostGIS run #24 passed the expanded A–J SQL suite.
+- Installing declared Python dependencies surfaced an existing test isolation defect: tests mocked only `urllib.request.urlopen`, but the installed `google-genai` SDK is the primary transport. First CI attempt #809 failed two Gemini audit tests with an invalid fake API key; the test harness was changed to mock the SDK client.
+- The next run still exposed the separate model-verification REST call in the proposal-mode test. That test now mocks both model verification and SDK generation.
+- Final Unit Tests run #811 passed all 1,054 tests with 3 live Supabase E2E tests skipped. No production parser behavior was changed.
+
+### Phase 7A — project identity and environment baseline
+
+- Production `ocqpfbkuiomzhbxxvemi` is `ACTIVE_HEALTHY`.
+- Primary Prototype `lkdbnmrzuxarrbgjzesd` is `INACTIVE`.
+- PROTOTYPE-account project `blvbymxdxibippjitkhh` is `INACTIVE`.
+- Both Prototype organizations are on the Free plan.
+- No project restore/create or other environment change was performed.
+
+**Phase 7A complete.**
+
+### Phase 7B — migration ledger and schema-effect reconciliation
+
+The live Production ledger still contains 11 versions. Eight older ledger entries (September 18 and October 5) have no matching source file in the current repository migration directory and cannot be fingerprint-mapped from this checkout alone.
+
+Two repository migrations map to ledger entries:
+- `20261115_audited_severity_backfill.sql` ↔ ledger `20261115051416 audited_severity_backfill`.
+- `20261120_spatial_ref_sys_api_write_guard.sql` ↔ ledger `20261120085120 block_spatial_ref_sys_api_writes`.
+- `20261120150000_sync_spatial_ref_sys_api_guard.sql` is an exact version match to ledger `20261120150000 sync_spatial_ref_sys_api_guard`.
+
+Four repository versions remain absent from the ledger, but their schema effects are present in live Production:
+- `20261120170000_harden_internal_table_privileges.sql`: internal tables deny anon/authenticated SELECT and retain service_role SELECT; admin tables deny anon SELECT but retain authenticated SELECT; sampled non-CRUD privileges are absent.
+- `20261120180000_harden_remaining_public_views.sql`: archive and unverified-spatial views have `security_invoker=true`.
+- `20261120190000_fix_spatial_ref_sys_api_guard_response.sql`: live `private.block_spatial_ref_sys_writes()` definition contains the expected response-header detail.
+- `20261215150000_route_warning_spatial_search.sql`: live `public.find_route_warning_candidates(jsonb, double precision)` exists and uses `ST_DWithin` and GeoJSON.
+
+The authenticator `pgrst.db_pre_request` setting points to `private.block_spatial_ref_sys_writes`. These are schema-effect matches, not proof of migration provenance. The four versions remain absent from the ledger; do not reapply or insert ledger rows automatically.
+
+**Phase 7B Partial:** all available schema-effect checks were completed; exact provenance and legacy ledger source mapping remain unresolved. No ledger writes were made.
+
+### Supabase advisor triage
+
+Fresh Production advisor results:
+- Two ERROR `security_definer_view` findings: active-spatial and review-queue. Confirmed still present in Production and fixed only in PR migrations/disposable tests.
+- One ERROR `rls_disabled_in_public`: `spatial_ref_sys`; pre-existing PostGIS schema/extension issue.
+- One WARN `extension_in_public`: PostGIS in public.
+- Security WARNs for `rls_auto_enable()`, PostGIS `st_estimatedextent` overloads, and `is_admin()`. The `rls_auto_enable()` function is registered as a DDL event trigger; `is_admin()` is intentionally SECURITY DEFINER and only returns the server-controlled admin claim.
+- Performance findings: two unindexed foreign keys, nine RLS initplan warnings, six multiple-permissive-policy warnings, two duplicate-index warnings, and existing unused-index/no-primary-key findings on backup/internal tables.
+- These findings are documented as baseline/out-of-scope; no unrelated Production policy/schema/index/extension changes were made.
+
+### Phase 7C–7E status
+
+| Phase | Status | Evidence / blocker |
+|---|---|---|
+| 7A — Project identity and safe baseline | Done | Project IDs and statuses rechecked; no writes |
+| 7B — Migration history reconciliation | Partial | Four missing ledger versions have schema effects present but provenance unknown; older ledger source files absent |
+| 7C — Prototype validation | Blocked | Both Prototype projects inactive; restoring either requires explicit approval |
+| 7D — Production rollout | Blocked | Requires ledger reconciliation, Prototype validation, and explicit Production approval |
+| 7E — Final review and PR | Partial | Manual full changed-file/B4 code review complete; no independent reviewer tool, no Vercel preview, no browser navigation; no PR review comments/threads |
+
+No Production DDL/DML, grants/revokes, RLS policies, Realtime publication changes, migration ledger writes, project restores, project creation, or hosting changes occurred.
