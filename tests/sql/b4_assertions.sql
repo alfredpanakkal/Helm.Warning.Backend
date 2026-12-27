@@ -329,6 +329,97 @@ BEGIN
 END;
 $b4_tests$;
 
+-- F10: the later B4 function must preserve protected records and retain
+-- changed source revisions for trusted review without exposing the inbox publicly.
+DO $f10_guard$
+DECLARE
+  v_id uuid;
+  v_geom_id uuid;
+  v_payload jsonb;
+  v_count integer;
+BEGIN
+  v_id := public.upsert_nav_warning(jsonb_build_object(
+    'master', jsonb_build_object(
+      'canonical_id','B4 F10 VERIFIED 001','navarea','TEST',
+      'title','Original verified warning','status','active','triage_tier','B',
+      'data_quality','EXPLICIT','parsing_method','RULE',
+      'qa_flags',jsonb_build_array('verified_by_admin'),
+      'severity','high','raw_text','Original source text','source_id','f10-b4-test'
+    ),
+    'geometries',jsonb_build_array(jsonb_build_object(
+      'zone_label','original','feature_type','POINT','buffer_nm',1,
+      'geojson',jsonb_build_object('type','Point','coordinates',jsonb_build_array(15,25))
+    ))
+  ));
+  SELECT geom_id INTO v_geom_id
+    FROM public.nav_warning_geometries WHERE warning_id=v_id;
+
+  v_payload := jsonb_build_object(
+    'master', jsonb_build_object(
+      'canonical_id','B4 F10 VERIFIED 001','navarea','TEST',
+      'title','Ignored source revision','status','active','triage_tier','C',
+      'data_quality','AMBIGUOUS','parsing_method','AI','qa_flags','[]'::jsonb,
+      'severity','moderate','raw_text','Changed source text','source_id','f10-b4-test'
+    ),
+    'geometries',jsonb_build_array(jsonb_build_object(
+      'zone_label','ignored replacement','feature_type','POINT','buffer_nm',9,
+      'geojson',jsonb_build_object('type','Point','coordinates',jsonb_build_array(35,45))
+    ))
+  );
+
+  PERFORM public.upsert_nav_warning(v_payload);
+  PERFORM public.upsert_nav_warning(v_payload);
+
+  SELECT count(*) INTO v_count
+    FROM public.nav_warning_source_revisions
+   WHERE warning_id=v_id;
+  IF v_count <> 1
+     OR NOT EXISTS (
+       SELECT 1 FROM public.nav_warning_source_revisions
+       WHERE warning_id=v_id
+         AND incoming_payload #>> '{master,title}'='Ignored source revision'
+         AND seen_count=2 AND review_status='pending'
+     )
+     OR NOT EXISTS (
+       SELECT 1 FROM public.nav_warnings
+       WHERE id=v_id AND title='Original verified warning'
+         AND qa_flags @> '["verified_by_admin"]'::jsonb
+     )
+     OR NOT EXISTS (
+       SELECT 1 FROM public.nav_warning_geometries
+       WHERE warning_id=v_id AND geom_id=v_geom_id AND buffer_nm=1
+         AND ST_Equals(geom_postgis::geometry,ST_SetSRID(ST_MakePoint(15,25),4326))
+     ) THEN
+    RAISE EXCEPTION 'F10 guard: B4 replacement lost protection or revision inbox behavior';
+  END IF;
+
+  -- Lifecycle cancellation remains an independent status-only transition.
+  UPDATE public.nav_warnings
+     SET status='cancelled',
+         status_basis='cancelled_by_cross_reference',
+         status_changed_at=now()
+   WHERE id=v_id AND status='active';
+
+  IF NOT EXISTS (
+    SELECT 1 FROM public.nav_warnings
+    WHERE id=v_id AND status='cancelled'
+      AND title='Original verified warning'
+      AND qa_flags @> '["verified_by_admin"]'::jsonb
+  ) OR NOT EXISTS (
+    SELECT 1 FROM public.nav_warning_geometries
+    WHERE warning_id=v_id AND geom_id=v_geom_id
+  ) THEN
+    RAISE EXCEPTION 'F10 guard: verified source cancellation did not preserve protected fields';
+  END IF;
+
+  IF has_table_privilege('anon','public.nav_warning_source_revisions','SELECT')
+     OR has_table_privilege('authenticated','public.nav_warning_source_revisions','SELECT')
+     OR NOT has_table_privilege('service_role','public.nav_warning_source_revisions','SELECT') THEN
+    RAISE EXCEPTION 'F10 guard: source revision inbox access is not restricted';
+  END IF;
+END;
+$f10_guard$;
+
 -- Anonymous users cannot access the private review queue, but public map and
 -- archive views retain their existing read contract.
 DO $public_grants$
