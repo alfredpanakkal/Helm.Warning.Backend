@@ -242,6 +242,60 @@ BEGIN
        ) THEN
       RAISE EXCEPTION 'F10: ordinary warning upsert stopped updating';
     END IF;
+
+    -- Terminal lifecycle states must not be reopened by an active scraper payload.
+    v_payload := jsonb_build_object(
+      'master', jsonb_build_object(
+        'canonical_id','F10 CANCELLED 001','navarea','TEST',
+        'title','Original cancelled title','status','active','status_basis','seed',
+        'triage_tier','C','data_quality','EXPLICIT','parsing_method','RULE',
+        'qa_flags','[]'::jsonb,'raw_text','Original cancelled text','source_id','f10-test'
+      ),
+      'geometries',jsonb_build_array(jsonb_build_object(
+        'zone_label','original cancelled','feature_type','POINT',
+        'geojson',jsonb_build_object('type','Point','coordinates',jsonb_build_array(11,21))
+      ))
+    );
+    v_returned_id := public.upsert_nav_warning(v_payload);
+    UPDATE public.nav_warnings
+       SET status='cancelled', status_basis='cancelled_by_cross_reference',
+           status_changed_at=now()
+     WHERE id=v_returned_id;
+    v_payload := jsonb_set(v_payload,'{master,title}',to_jsonb('Scraper reopened cancelled'::text));
+    v_payload := jsonb_set(v_payload,'{master,status}',to_jsonb('active'::text));
+    PERFORM public.upsert_nav_warning(v_payload);
+
+    v_payload := jsonb_set(v_payload,'{master,canonical_id}',to_jsonb('F10 EXPIRED 001'::text));
+    v_payload := jsonb_set(v_payload,'{master,title}',to_jsonb('Original expired title'::text));
+    v_returned_id := public.upsert_nav_warning(v_payload);
+    UPDATE public.nav_warnings
+       SET status='expired', status_basis='expired_by_validity',
+           status_changed_at=now()
+     WHERE id=v_returned_id;
+    v_payload := jsonb_set(v_payload,'{master,title}',to_jsonb('Scraper reopened expired'::text));
+    v_payload := jsonb_set(v_payload,'{master,status}',to_jsonb('active'::text));
+    PERFORM public.upsert_nav_warning(v_payload);
+
+    IF NOT EXISTS (
+      SELECT 1 FROM public.nav_warnings
+      WHERE canonical_id='F10 CANCELLED 001'
+        AND status='cancelled'
+        AND status_basis='cancelled_by_cross_reference'
+        AND title='Original cancelled title'
+    ) OR NOT EXISTS (
+      SELECT 1 FROM public.nav_warnings
+      WHERE canonical_id='F10 EXPIRED 001'
+        AND status='expired'
+        AND status_basis='expired_by_validity'
+        AND title='Original expired title'
+    ) OR (
+      SELECT count(*) FROM public.nav_warning_source_revisions r
+      JOIN public.nav_warnings w ON w.id=r.warning_id
+      WHERE w.canonical_id IN ('F10 CANCELLED 001','F10 EXPIRED 001')
+        AND r.review_status='pending'
+    ) <> 2 THEN
+      RAISE EXCEPTION 'F10: active scraper payload reopened a cancelled or expired warning, or was not queued';
+    END IF;
 END;
 $f10$;
 
