@@ -1,0 +1,51 @@
+# F10 — Protect admin-managed NAVAREA warnings
+
+## Scope
+
+The migration replaces only `public.upsert_nav_warning(jsonb)`. It is based on the function definition read from Production on 2026-12-27, retaining the live B4 partial-invalid-geometry behavior. It adds a conflict guard for existing rows carrying `edited_by_admin`, `verified_by_admin`, or `status = 'superseded'`.
+
+When a conflict is protected, the function returns the existing warning UUID and exits before any master-field, geometry, or derived-triage update. New warnings and ordinary existing warnings retain normal upsert behavior.
+
+## Cancellation and supersession contract
+
+The standard sync engine does not route source cancellation through `upsert_nav_warning`:
+
+- Explicit CANCEL cross-references are resolved in `shared.sync_engine.resolve_cancel_cross_refs` and applied as a status-only update with `status_basis = 'cancelled_by_cross_reference'`.
+- Credible complete-snapshot absence uses a status-only update with `status_basis = 'source_absence_verified_snapshot'`.
+- Expiry uses a status-only update with `status_basis = 'expired_by_validity'`.
+- NAVAREA IV, VIII, and XII source-specific cross-reference passes use direct status updates to `superseded` and demote Tier A to Tier B where required by the database CHECK.
+
+These lifecycle writes remain separate from scraper upserts. F10 does not prevent them. The PostGIS regression test verifies that a verified warning can still be source-cancelled and that its admin QA flag and geometry remain intact.
+
+## Other write paths reviewed
+
+- `admin_save_nav_warning`: intentional human-admin override; updates allowlisted master fields and optionally replaces geometry, and writes `nav_warning_audits` atomically. This is not a scraper path.
+- `admin_set_nav_warning_severity`: service-role-only severity maintenance RPC. Its backfill script skips admin-flagged and superseded rows before calling it.
+- `scripts/backfill_issue_dtg.py`: fills only `valid_from` where it is still NULL and status is active; it does not replace existing values or geometry.
+- `shared.sync_engine` and NAVAREA IV/VIII/XII supersession helpers: direct lifecycle status writes; they do not replace source title/text or geometry.
+- `service_role` retains direct table DML privileges. F10 specifically closes the standard atomic scraper RPC path; it is not a blanket database trigger or a revocation of service-role privileges. Direct SQL/service-role writes outside the reviewed application paths remain privileged operations and must stay restricted operationally.
+- Production also contains a legacy `archive_old_hydrobharat_warnings` SECURITY DEFINER function that can archive and delete old HydroBharat rows when invoked with `p_dry = false`. It is not part of the standard warning upsert path and is not changed by F10; invocation history/usage must be reviewed separately before any removal or change.
+
+## Migration ledger and deployment
+
+Production's ledger currently ends at `20261120150000`; it does not record the live B4-compatible function definition. The live function itself was read directly and includes the B4 partial-invalid-geometry preservation code. F10 therefore carries that exact live behavior forward and adds only the guard.
+
+Apply F10 alone using the migration file below. Do not apply PR #146 or any other pending migration in the same rollout. Do not insert a synthetic ledger row for the untracked B4 state. After the F10 migration succeeds, verify the installed function definition and run read-only assertions against the existing protected records. The ledger discrepancy remains documented; F10 does not claim to repair provenance.
+
+The version `20261227080000` is intentionally earlier than PR #146's `20261227090000`. If PR #146 is later deployed, its `CREATE OR REPLACE FUNCTION` migration must first be amended to carry the same F10 guard and early return; otherwise it would replace the protected function with an unguarded one. PR #146 is not changed by this F10 branch.
+
+## Evidence of prior overwrites
+
+The Production audit table contains human verification and correction events for flagged rows. It does not record scraper-upsert before/after values. Current `updated_at` values later than some audit events establish that rows were updated afterward, but do not identify which columns changed or prove an admin correction was overwritten. Available recent Postgres logs showed dashboard migration/query-editor statements, not historical scraper DML. No available history/log evidence conclusively proves a prior overwrite of admin-edited fields. The current unguarded Production function does prove that such overwrites were possible.
+
+## Rollout checklist (F10 only)
+
+1. Pause or coordinate normal scraper ingestion for the short deployment window.
+2. Confirm Production project `ocqpfbkuiomzhbxxvemi` is the intended target and record the current `pg_get_functiondef('public.upsert_nav_warning(jsonb)'::regprocedure)` output.
+3. Apply only `migrations/20261227080000_f10_protect_admin_managed_warnings.sql` as a single transaction. Do not apply PR #146 migrations, run a full migration batch, or modify the migration ledger manually.
+4. Read back `pg_get_functiondef` and verify the conflict predicate, null-return early exit, and B4 `v_failed` preservation branch are present.
+5. Run read-only checks for protected row counts and confirm no protected row's title, QA flags, status, or geometry changed during deployment.
+6. Resume ingestion and monitor the next successful source run, confirming ordinary upserts still work and source CANCEL/supersession status transitions still apply.
+7. Keep PR #146 unmerged until its later function replacement carries the same F10 guard.
+
+No Production changes are performed by this PR or its CI. The workflow uses a disposable PostgreSQL 17/PostGIS container and synthetic fixtures only.
