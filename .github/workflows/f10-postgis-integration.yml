@@ -38,7 +38,9 @@ jobs:
           PGPASSWORD: postgres
         run: |
           psql -X -v ON_ERROR_STOP=1 -f tests/sql/f10_bootstrap.sql
-          psql -X -v ON_ERROR_STOP=1 -f migrations/20261227080000_f10_protect_admin_managed_warnings.sql
+          psql -X --single-transaction -v ON_ERROR_STOP=1 \\
+            -f migrations/20261227070000_f10_source_revision_review_queue.sql \\
+            -f migrations/20261227080000_f10_protect_admin_managed_warnings.sql
           psql -X -v ON_ERROR_STOP=1 -f tests/sql/f10_assertions.sql
       - name: Stop disposable database
         if: always()
