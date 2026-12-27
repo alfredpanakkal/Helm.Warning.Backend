@@ -19,8 +19,8 @@ These lifecycle writes remain separate from scraper upserts. F10 does not preven
 
 ## Other write paths reviewed
 
-- `admin_save_nav_warning`: intentional human-admin override; updates allowlisted master fields and optionally replaces geometry, and writes `nav_warning_audits` atomically. This is not a scraper path.
-- `admin_set_nav_warning_severity`: service-role-only severity maintenance RPC. Its backfill script skips admin-flagged and superseded rows before calling it.
+- `admin_save_nav_warning`: service-role-only human-admin override; it can update title/area/status/triage/QA/date fields and optionally replace geometry, with a `nav_warning_audits` row in the same transaction. This is an intentional operator write path, not a scraper path.
+- `admin_set_nav_warning_severity`: service-role-only severity RPC. The backfill script filters admin-flagged and superseded rows before calling it, but the RPC itself does not repeat that protection check; a direct service-role invocation could change severity on a protected row.
 - `scripts/backfill_issue_dtg.py`: fills only `valid_from` where it is still NULL and status is active; it does not replace existing values or geometry.
 - `shared.sync_engine` and NAVAREA IV/VIII/XII supersession helpers: direct lifecycle status writes; they do not replace source title/text or geometry.
 - `service_role` retains direct table DML privileges. F10 specifically closes the standard atomic scraper RPC path; it is not a blanket database trigger or a revocation of service-role privileges. Direct SQL/service-role writes outside the reviewed application paths remain privileged operations and must stay restricted operationally.
@@ -36,7 +36,7 @@ The version `20261227080000` is intentionally earlier than PR #146's `2026122709
 
 ## Evidence of prior overwrites
 
-The Production audit table contains human verification and correction events for flagged rows. It does not record scraper-upsert before/after values. Current `updated_at` values later than some audit events establish that rows were updated afterward, but do not identify which columns changed or prove an admin correction was overwritten. Available recent Postgres logs showed dashboard migration/query-editor statements, not historical scraper DML. No available history/log evidence conclusively proves a prior overwrite of admin-edited fields. The current unguarded Production function does prove that such overwrites were possible.
+The Production audit table contains human verification and correction events for flagged rows, but it does not record scraper-upsert before/after values. The four verified warnings with recorded source-absence cancellations retain their `verified_by_admin` flags and stored geometry; the cancellation timestamps are later than the corresponding verification events. The four AI-corrected rows still hold the category values recorded in their correction audit patches. This is evidence that those sampled corrections remain present, not proof that no transient overwrite occurred. Available recent Postgres logs showed dashboard migration/query-editor statements, not historical scraper DML. No available history/log evidence conclusively proves a prior overwrite of admin-edited fields. The current unguarded Production function does prove that such overwrites were possible.
 
 ## Rollout checklist (F10 only)
 
