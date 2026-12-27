@@ -33,6 +33,21 @@ BEGIN
 END;
 $reversal_constraint$;
 
+DO $reversal_fk$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid='public.nav_warning_cancellations'::regclass
+      AND conname='nav_warning_cancellations_reversal_audit_id_fkey'
+  ) THEN
+    ALTER TABLE public.nav_warning_cancellations
+      ADD CONSTRAINT nav_warning_cancellations_reversal_audit_id_fkey
+      FOREIGN KEY (reversal_audit_id)
+      REFERENCES public.nav_warning_audits(audit_id) ON DELETE SET NULL;
+  END IF;
+END;
+$reversal_fk$;
+
 CREATE OR REPLACE FUNCTION public.upsert_nav_warning(p_payload jsonb)
 RETURNS uuid
 LANGUAGE plpgsql
