@@ -63,3 +63,31 @@ CREATE TABLE public.nav_warning_geometries (
 );
 CREATE INDEX nav_warning_geometries_warning_id_idx
     ON public.nav_warning_geometries(warning_id);
+
+CREATE TABLE public.nav_warning_audits (
+    audit_id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    warning_id uuid NOT NULL REFERENCES public.nav_warnings(id) ON DELETE CASCADE,
+    operator_id text NOT NULL,
+    previous_tier text NOT NULL,
+    new_tier text NOT NULL,
+    action text NOT NULL,
+    reason text,
+    signature_hash text NOT NULL,
+    diff_patch jsonb DEFAULT '{}'::jsonb,
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE public.nav_warning_cancellations (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    cancelling_warning_id uuid NOT NULL REFERENCES public.nav_warnings(id) ON DELETE CASCADE,
+    target_canonical_id text NOT NULL,
+    target_warning_id uuid REFERENCES public.nav_warnings(id) ON DELETE SET NULL,
+    cancellation_type text NOT NULL DEFAULT 'EXPLICIT_NOTICE'
+      CHECK (cancellation_type IN ('EXPLICIT_NOTICE','IN_FORCE_OMISSION','PARAGRAPH_SELF_CANCEL')),
+    paragraph_ref text,
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX nav_warning_cancellations_source_idx
+    ON public.nav_warning_cancellations(cancelling_warning_id);
+CREATE INDEX nav_warning_cancellations_target_idx
+    ON public.nav_warning_cancellations(target_canonical_id);
