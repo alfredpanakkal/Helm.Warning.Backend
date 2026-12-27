@@ -85,8 +85,8 @@ class TestShorthandCancellationReferences(unittest.TestCase):
         from scripts.navarea_universal_parser import _extract_cross_refs
         cfg = _region_config("ix")
         refs = _extract_cross_refs(
-            "NAVAREA IX 451/26\\n"
-            "CANCEL NAVAREA IX 444/26 AND 445/26\\n"
+            "NAVAREA IX 451/26\n"
+            "CANCEL NAVAREA IX 444/26 AND 445/26\n"
             "CANCEL NAVAREA IX 271/26, 420/26 AND THIS MSG",
             cfg,
         )
@@ -104,13 +104,13 @@ class TestShorthandCancellationReferences(unittest.TestCase):
         samples = [
             ("CANCEL NAVAREA IX 271/26, 420/26 AND THIS MSG",
              [("271", "26"), ("420", "26")]),
-            ("CANCEL NAVAREA IX 559/25,\\n032/26 AND THIS MSG",
+            ("CANCEL NAVAREA IX 559/25,\n032/26 AND THIS MSG",
              [("559", "25"), ("032", "26")]),
-            ("CANCEL NAVAREA IX 288/24, 246/25,\\n375/25, 439/25 AND THIS MSG",
+            ("CANCEL NAVAREA IX 288/24, 246/25,\n375/25, 439/25 AND THIS MSG",
              [("288", "24"), ("246", "25"), ("375", "25"), ("439", "25")]),
             ("CANCEL NAVAREA IX 147/25, 280/25 AND 332/25",
              [("147", "25"), ("280", "25"), ("332", "25")]),
-            ("CANCEL NAVAREA IX 373/26,\\n403/26, 404/26 AND THIS MSG",
+            ("CANCEL NAVAREA IX 373/26,\n403/26, 404/26 AND THIS MSG",
              [("373", "26"), ("403", "26"), ("404", "26")]),
         ]
         for raw, expected in samples:
