@@ -1,0 +1,334 @@
+-- Executable B4 publication, geometry lifecycle, and caller-RLS assertions.
+-- Runs only against the disposable database created by b4_bootstrap.sql.
+
+DO $b4_tests$
+DECLARE
+  v_id uuid;
+  v_old_geom_id uuid;
+  v_new_geom_id uuid;
+  v_count integer;
+  v_failed boolean;
+  v_text text;
+BEGIN
+  -- A: clean operational polygon is Tier A.
+  v_id := public.upsert_nav_warning(jsonb_build_object(
+    'master', jsonb_build_object(
+      'canonical_id','B4 TEST POLYGON 001','navarea','TEST',
+      'title','clean polygon','status','active','triage_tier','A',
+      'data_quality','EXPLICIT','parsing_method','RULE','qa_flags','[]'::jsonb,
+      'severity','moderate','categories',jsonb_build_array('test')
+    ),
+    'geometries',jsonb_build_array(jsonb_build_object(
+      'zone_label','polygon','feature_type','POLYGON','buffer_nm',0,
+      'geojson',jsonb_build_object('type','Polygon','coordinates',
+        jsonb_build_array(jsonb_build_array(
+          jsonb_build_array(10,20),jsonb_build_array(11,20),
+          jsonb_build_array(11,21),jsonb_build_array(10,21),
+          jsonb_build_array(10,20)
+        )))
+    ))
+  ));
+  IF (SELECT triage_tier FROM public.nav_warnings WHERE id=v_id) <> 'A'
+     OR (SELECT count(*) FROM public.nav_warning_geometries WHERE warning_id=v_id) <> 1 THEN
+    RAISE EXCEPTION 'A: clean polygon was not published as Tier A';
+  END IF;
+
+  -- B: corridor clearance is persisted, not merely present in the Python payload.
+  v_id := public.upsert_nav_warning(jsonb_build_object(
+    'master', jsonb_build_object(
+      'canonical_id','B4 TEST CORRIDOR 001','navarea','TEST',
+      'title','clean corridor','status','active','triage_tier','A',
+      'data_quality','EXPLICIT','parsing_method','RULE','qa_flags','[]'::jsonb,
+      'severity','moderate'
+    ),
+    'geometries',jsonb_build_array(jsonb_build_object(
+      'zone_label','corridor','feature_type','CORRIDOR','buffer_nm',0,
+      'corridor_clearance_nm',2.5,
+      'geojson',jsonb_build_object('type','LineString','coordinates',
+        jsonb_build_array(jsonb_build_array(30,10),jsonb_build_array(31,11)))
+    ))
+  ));
+  IF (SELECT triage_tier FROM public.nav_warnings WHERE id=v_id) <> 'A'
+     OR (SELECT corridor_clearance_nm FROM public.nav_warning_geometries WHERE warning_id=v_id) <> 2.5 THEN
+    RAISE EXCEPTION 'B: corridor Tier A or clearance persistence failed';
+  END IF;
+
+  -- C: sweep geometry and all sweep metadata are persisted.
+  v_id := public.upsert_nav_warning(jsonb_build_object(
+    'master', jsonb_build_object(
+      'canonical_id','B4 TEST SWEEP 001','navarea','TEST',
+      'title','clean sweep','status','active','triage_tier','A',
+      'data_quality','EXPLICIT','parsing_method','RULE','qa_flags','[]'::jsonb,
+      'severity','moderate'
+    ),
+    'geometries',jsonb_build_array(jsonb_build_object(
+      'zone_label','sweep','feature_type','SWEEP_ARC','buffer_nm',0,
+      'sweep_radius_nm',12.0,'sweep_start_azimuth',270.0,'sweep_end_azimuth',20.0,
+      'geojson',jsonb_build_object('type','Polygon','coordinates',
+        jsonb_build_array(jsonb_build_array(
+          jsonb_build_array(40,10),jsonb_build_array(41,10),
+          jsonb_build_array(41,11),jsonb_build_array(40,11),
+          jsonb_build_array(40,10)
+        )))
+    ))
+  ));
+  IF (SELECT triage_tier FROM public.nav_warnings WHERE id=v_id) <> 'A'
+     OR NOT EXISTS (
+       SELECT 1 FROM public.nav_warning_geometries
+       WHERE warning_id=v_id AND sweep_radius_nm=12.0
+         AND sweep_start_azimuth=270.0 AND sweep_end_azimuth=20.0
+     ) THEN
+    RAISE EXCEPTION 'C: sweep Tier A or metadata persistence failed';
+  END IF;
+
+  -- D: incomplete zone with valid geometry is Tier B, not Tier C.
+  v_id := public.upsert_nav_warning(jsonb_build_object(
+    'master', jsonb_build_object(
+      'canonical_id','B4 TEST INCOMPLETE 001','navarea','TEST',
+      'title','incomplete zone','status','active','triage_tier','B',
+      'data_quality','AMBIGUOUS','parsing_method','RULE',
+      'qa_flags',jsonb_build_array('has_incomplete_zone'),'severity','moderate'
+    ),
+    'geometries',jsonb_build_array(jsonb_build_object(
+      'zone_label','known sub-zone','feature_type','POLYGON',
+      'geojson',jsonb_build_object('type','Polygon','coordinates',
+        jsonb_build_array(jsonb_build_array(
+          jsonb_build_array(50,10),jsonb_build_array(51,10),
+          jsonb_build_array(51,11),jsonb_build_array(50,11),
+          jsonb_build_array(50,10)
+        )))
+    ))
+  ));
+  IF (SELECT triage_tier FROM public.nav_warnings WHERE id=v_id) <> 'B'
+     OR (SELECT count(*) FROM public.nav_warning_geometries WHERE warning_id=v_id) <> 1 THEN
+    RAISE EXCEPTION 'D: incomplete valid geometry was not retained in Tier B';
+  END IF;
+
+  -- E: repaired geometry is routed to Tier B.
+  v_id := public.upsert_nav_warning(jsonb_build_object(
+    'master', jsonb_build_object(
+      'canonical_id','B4 TEST REPAIRED 001','navarea','TEST',
+      'title','repaired geometry','status','active','triage_tier','B',
+      'data_quality','EXPLICIT','parsing_method','RULE',
+      'qa_flags',jsonb_build_array('has_repairs'),'severity','moderate'
+    ),
+    'geometries',jsonb_build_array(jsonb_build_object(
+      'zone_label','repaired point','feature_type','POINT',
+      'geojson',jsonb_build_object('type','Point','coordinates',jsonb_build_array(60,10))
+    ))
+  ));
+  IF (SELECT triage_tier FROM public.nav_warnings WHERE id=v_id) <> 'B' THEN
+    RAISE EXCEPTION 'E: repaired geometry was not routed to Tier B';
+  END IF;
+
+  -- F: a truly geometry-less Tier-A candidate is demoted to Tier C.
+  v_id := public.upsert_nav_warning(jsonb_build_object(
+    'master', jsonb_build_object(
+      'canonical_id','B4 TEST NO GEOMETRY 001','navarea','TEST',
+      'title','no geometry','status','active','triage_tier','A',
+      'data_quality','EXPLICIT','parsing_method','RULE','qa_flags','[]'::jsonb,
+      'severity','moderate'
+    ),
+    'geometries',jsonb_build_array()
+  ));
+  IF (SELECT triage_tier FROM public.nav_warnings WHERE id=v_id) <> 'C'
+     OR (SELECT unplotted_reason FROM public.nav_warnings WHERE id=v_id) <> 'no_valid_geometry'
+     OR (SELECT count(*) FROM public.nav_warning_geometries WHERE warning_id=v_id) <> 0 THEN
+    RAISE EXCEPTION 'F: geometry-less warning did not become Tier C';
+  END IF;
+
+  -- G: a partially invalid replacement must preserve all previous geometry.
+  v_id := public.upsert_nav_warning(jsonb_build_object(
+    'master', jsonb_build_object(
+      'canonical_id','B4 TEST PRESERVE 001','navarea','TEST',
+      'title','original geometry','status','active','triage_tier','A',
+      'data_quality','EXPLICIT','parsing_method','RULE','qa_flags','[]'::jsonb,
+      'severity','moderate'
+    ),
+    'geometries',jsonb_build_array(jsonb_build_object(
+      'zone_label','original','feature_type','POINT','buffer_nm',1,
+      'geojson',jsonb_build_object('type','Point','coordinates',jsonb_build_array(10,20))
+    ))
+  ));
+  SELECT geom_id INTO v_old_geom_id FROM public.nav_warning_geometries WHERE warning_id=v_id;
+
+  PERFORM public.upsert_nav_warning(jsonb_build_object(
+    'master', jsonb_build_object(
+      'canonical_id','B4 TEST PRESERVE 001','navarea','TEST',
+      'title','partially invalid replacement','status','active','triage_tier','B',
+      'data_quality','AMBIGUOUS','parsing_method','RULE',
+      'qa_flags',jsonb_build_array('has_incomplete_zone'),'severity','moderate'
+    ),
+    'geometries',jsonb_build_array(
+      jsonb_build_object(
+        'zone_label','candidate replacement','feature_type','POINT','buffer_nm',2,
+        'geojson',jsonb_build_object('type','Point','coordinates',jsonb_build_array(11,21))
+      ),
+      jsonb_build_object(
+        'zone_label','invalid candidate','feature_type','POINT','buffer_nm',3,
+        'geojson',jsonb_build_object('type','NotAGeometry','coordinates',jsonb_build_array())
+      )
+    )
+  ));
+  SELECT count(*) INTO v_count FROM public.nav_warning_geometries WHERE warning_id=v_id;
+  IF v_count <> 1
+     OR NOT EXISTS (
+       SELECT 1 FROM public.nav_warning_geometries
+       WHERE warning_id=v_id AND geom_id=v_old_geom_id AND buffer_nm=1
+         AND ST_Equals(geom_postgis::geometry, ST_SetSRID(ST_MakePoint(10,20),4326))
+     )
+     OR (SELECT triage_tier FROM public.nav_warnings WHERE id=v_id) <> 'B'
+     OR NOT ((SELECT qa_flags FROM public.nav_warnings WHERE id=v_id) @> '["geometry_preserved_previous_run"]'::jsonb) THEN
+    RAISE EXCEPTION 'G: invalid partial replacement overwrote or partially replaced prior valid geometry';
+  END IF;
+
+  -- H: a healthy re-parse atomically replaces old geometry and clears preservation state.
+  PERFORM public.upsert_nav_warning(jsonb_build_object(
+    'master', jsonb_build_object(
+      'canonical_id','B4 TEST PRESERVE 001','navarea','TEST',
+      'title','healthy replacement','status','active','triage_tier','A',
+      'data_quality','EXPLICIT','parsing_method','RULE','qa_flags','[]'::jsonb,
+      'severity','high'
+    ),
+    'geometries',jsonb_build_array(jsonb_build_object(
+      'zone_label','healthy replacement','feature_type','POINT','buffer_nm',3,
+      'geojson',jsonb_build_object('type','Point','coordinates',jsonb_build_array(12,22))
+    ))
+  ));
+  SELECT geom_id INTO v_new_geom_id FROM public.nav_warning_geometries WHERE warning_id=v_id;
+  IF v_new_geom_id IS NULL OR v_new_geom_id=v_old_geom_id
+     OR (SELECT count(*) FROM public.nav_warning_geometries WHERE warning_id=v_id) <> 1
+     OR NOT EXISTS (
+       SELECT 1 FROM public.nav_warning_geometries
+       WHERE warning_id=v_id AND buffer_nm=3
+         AND ST_Equals(geom_postgis::geometry, ST_SetSRID(ST_MakePoint(12,22),4326))
+     )
+     OR (SELECT triage_tier FROM public.nav_warnings WHERE id=v_id) <> 'A'
+     OR ((SELECT qa_flags FROM public.nav_warnings WHERE id=v_id) @> '["geometry_preserved_previous_run"]'::jsonb) THEN
+    RAISE EXCEPTION 'H: healthy replacement did not atomically replace geometry and clear preservation flag';
+  END IF;
+
+  -- Failed master update must roll back without changing the previous valid geometry.
+  v_failed := false;
+  BEGIN
+    PERFORM public.upsert_nav_warning(jsonb_build_object(
+      'master', jsonb_build_object(
+        'canonical_id','B4 TEST PRESERVE 001','navarea','TEST',
+        'title','must roll back','status','not-a-status','triage_tier','A',
+        'data_quality','EXPLICIT','parsing_method','RULE','qa_flags','[]'::jsonb,
+        'severity','moderate'
+      ),
+      'geometries',jsonb_build_array(jsonb_build_object(
+        'zone_label','must not commit','feature_type','POINT',
+        'geojson',jsonb_build_object('type','Point','coordinates',jsonb_build_array(13,23))
+      ))
+    ));
+  EXCEPTION WHEN check_violation THEN
+    v_failed := true;
+  END;
+  IF NOT v_failed
+     OR (SELECT title FROM public.nav_warnings WHERE id=v_id) <> 'healthy replacement'
+     OR NOT EXISTS (
+       SELECT 1 FROM public.nav_warning_geometries
+       WHERE warning_id=v_id AND geom_id=v_new_geom_id
+         AND ST_Equals(geom_postgis::geometry, ST_SetSRID(ST_MakePoint(12,22),4326))
+     ) THEN
+    RAISE EXCEPTION 'RPC failure did not roll back master and geometry state atomically';
+  END IF;
+
+  -- A superseded Tier-B warning remains in the operator review queue.
+  PERFORM public.upsert_nav_warning(jsonb_build_object(
+    'master', jsonb_build_object(
+      'canonical_id','B4 TEST SUPERSEDED 001','navarea','TEST',
+      'title','superseded review','status','superseded','triage_tier','B',
+      'data_quality','EXPLICIT','parsing_method','RULE','qa_flags','[]'::jsonb,
+      'severity','moderate'
+    ),
+    'geometries',jsonb_build_array(jsonb_build_object(
+      'zone_label','superseded','feature_type','POINT',
+      'geojson',jsonb_build_object('type','Point','coordinates',jsonb_build_array(70,10))
+    ))
+  ));
+
+  IF NOT EXISTS (SELECT 1 FROM public.nav_warnings_review_queue WHERE canonical_id='B4 TEST INCOMPLETE 001')
+     OR NOT EXISTS (SELECT 1 FROM public.nav_warnings_review_queue WHERE canonical_id='B4 TEST SUPERSEDED 001')
+     OR NOT EXISTS (SELECT 1 FROM public.nav_warnings_active_spatial WHERE canonical_id='B4 TEST POLYGON 001') THEN
+    RAISE EXCEPTION 'Active-spatial or Tier-B review-queue publication contract failed';
+  END IF;
+
+  -- Both views must remain security-invoker after all later CREATE OR REPLACE VIEW migrations.
+  IF NOT COALESCE((
+       SELECT reloptions @> ARRAY['security_invoker=true']
+       FROM pg_class WHERE oid='public.nav_warnings_active_spatial'::regclass
+     ), false)
+     OR NOT COALESCE((
+       SELECT reloptions @> ARRAY['security_invoker=true']
+       FROM pg_class WHERE oid='public.nav_warnings_review_queue'::regclass
+     ), false)
+     OR NOT COALESCE((
+       SELECT reloptions @> ARRAY['security_invoker=true']
+       FROM pg_class WHERE oid='public.nav_warnings_archive'::regclass
+     ), false)
+     OR NOT COALESCE((
+       SELECT reloptions @> ARRAY['security_invoker=true']
+       FROM pg_class WHERE oid='public.nav_warnings_unverified_spatial'::regclass
+     ), false) THEN
+    RAISE EXCEPTION 'A public warning view is missing security_invoker=true';
+  END IF;
+END;
+$b4_tests$;
+
+-- Anonymous users should see only active Tier-A operational data.
+BEGIN;
+SET LOCAL ROLE anon;
+DO $anon$
+DECLARE
+  v_count integer;
+BEGIN
+  SELECT count(*) INTO v_count FROM public.nav_warnings_review_queue;
+  IF v_count <> 0 THEN
+    RAISE EXCEPTION 'anon can read % Tier-B review queue rows', v_count;
+  END IF;
+  SELECT count(*) INTO v_count FROM public.nav_warnings WHERE triage_tier <> 'A';
+  IF v_count <> 0 THEN
+    RAISE EXCEPTION 'anon can read % non-Tier-A warning rows', v_count;
+  END IF;
+  SELECT count(*) INTO v_count FROM public.nav_warnings_active_spatial;
+  IF v_count < 1 THEN
+    RAISE EXCEPTION 'anon lost access to active Tier-A spatial warnings';
+  END IF;
+END;
+$anon$;
+ROLLBACK;
+
+-- Authenticated non-admin users must not see the private review queue.
+BEGIN;
+SET LOCAL ROLE authenticated;
+SET LOCAL request.jwt.claims = '{}';
+DO $authenticated$
+DECLARE
+  v_count integer;
+BEGIN
+  SELECT count(*) INTO v_count FROM public.nav_warnings_review_queue;
+  IF v_count <> 0 THEN
+    RAISE EXCEPTION 'non-admin authenticated user can read % review queue rows', v_count;
+  END IF;
+END;
+$authenticated$;
+ROLLBACK;
+
+-- An authenticated admin retains the operator review-queue access contract.
+BEGIN;
+SET LOCAL ROLE authenticated;
+SET LOCAL request.jwt.claims = '{"app_metadata":{"role":"admin"}}';
+DO $admin$
+DECLARE
+  v_count integer;
+BEGIN
+  SELECT count(*) INTO v_count FROM public.nav_warnings_review_queue;
+  IF v_count < 2 THEN
+    RAISE EXCEPTION 'admin review queue lost expected rows; visible=%', v_count;
+  END IF;
+END;
+$admin$;
+ROLLBACK;
