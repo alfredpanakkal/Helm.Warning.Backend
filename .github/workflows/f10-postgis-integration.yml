@@ -14,6 +14,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Set up pinned Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: 3.8.0
+      - name: Verify Supabase CLI version and project config
+        run: |
+          test "$(supabase --version)" = "3.8.0"
+          supabase config validate
       - name: Start disposable PostgreSQL 17/PostGIS
         run: |
           docker run --detach --name f10-postgres \
