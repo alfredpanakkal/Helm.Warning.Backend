@@ -247,3 +247,16 @@ Fresh Production advisor results:
 | 7E — Final review and PR | Partial | Manual full changed-file/B4 code review complete; no independent reviewer tool, no Vercel preview, no browser navigation; no PR review comments/threads |
 
 No Production DDL/DML, grants/revokes, RLS policies, Realtime publication changes, migration ledger writes, project restores, project creation, or hosting changes occurred.
+
+
+### Final current-head regression verification — 2026-12-27
+
+- Added an explicit SQL assertion that a superseded Tier-B warning appears in the private review queue for an authenticated admin.
+- First attempt failed in B4 run #34 because the assertion ran as the database owner, which is correctly denied by the admin-only view predicate. Root cause was test context, not the migration.
+- Moved the assertion into the authenticated-admin transaction, where `request.jwt.claims` contains `app_metadata.role=admin`.
+- B4 PostGIS run #35 passed on current head `1c08401f41c2f65da9169691508b7cea8174bb84`.
+- Unit Tests run #816 passed 1,054 tests with 3 skipped on the immediately preceding code head. The only subsequent change was SQL assertion placement; frontend CI passed in run #816.
+- README badge remains 1,054 passed / 3 skipped.
+- The test warning for intentionally invalid GeoJSON is expected from negative lifecycle cases.
+
+**Phase 1 regression additions complete. Phase 5 verification complete for current code; Phase 7B remains partial, Phase 7C–7D remain gated, and Phase 7E remains partial due independent-review/preview limitations.**
