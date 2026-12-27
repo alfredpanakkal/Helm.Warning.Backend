@@ -146,6 +146,50 @@ BEGIN
     RAISE EXCEPTION 'F: geometry-less warning did not become Tier C';
   END IF;
 
+  -- I: partial invalid input with no prior geometry keeps accepted zones but requires review.
+  v_id := public.upsert_nav_warning(jsonb_build_object(
+    'master', jsonb_build_object(
+      'canonical_id','B4 TEST PARTIAL NO PRIOR 001','navarea','TEST',
+      'title','partial geometry without prior set','status','active','triage_tier','A',
+      'data_quality','EXPLICIT','parsing_method','RULE','qa_flags','[]'::jsonb,
+      'severity','moderate'
+    ),
+    'geometries',jsonb_build_array(
+      jsonb_build_object(
+        'zone_label','accepted zone','feature_type','POINT','buffer_nm',1,
+        'geojson',jsonb_build_object('type','Point','coordinates',jsonb_build_array(14,24))
+      ),
+      jsonb_build_object(
+        'zone_label','invalid zone','feature_type','POINT',
+        'geojson',jsonb_build_object('type','NotAGeometry','coordinates',jsonb_build_array())
+      )
+    )
+  ));
+  IF (SELECT triage_tier FROM public.nav_warnings WHERE id=v_id) <> 'B'
+     OR (SELECT count(*) FROM public.nav_warning_geometries WHERE warning_id=v_id) <> 1
+     OR NOT ((SELECT qa_flags FROM public.nav_warnings WHERE id=v_id) @> '["has_incomplete_zone"]'::jsonb) THEN
+    RAISE EXCEPTION 'I: partial geometry without a prior set was not retained for Tier-B review';
+  END IF;
+
+  -- J: when every candidate is invalid and no prior geometry exists, quarantine as Tier C.
+  v_id := public.upsert_nav_warning(jsonb_build_object(
+    'master', jsonb_build_object(
+      'canonical_id','B4 TEST ALL INVALID NO PRIOR 001','navarea','TEST',
+      'title','all invalid geometry without prior set','status','active','triage_tier','A',
+      'data_quality','EXPLICIT','parsing_method','RULE','qa_flags','[]'::jsonb,
+      'severity','moderate'
+    ),
+    'geometries',jsonb_build_array(jsonb_build_object(
+      'zone_label','invalid zone','feature_type','POINT',
+      'geojson',jsonb_build_object('type','NotAGeometry','coordinates',jsonb_build_array())
+    ))
+  ));
+  IF (SELECT triage_tier FROM public.nav_warnings WHERE id=v_id) <> 'C'
+     OR (SELECT unplotted_reason FROM public.nav_warnings WHERE id=v_id) <> 'no_valid_geometry'
+     OR (SELECT count(*) FROM public.nav_warning_geometries WHERE warning_id=v_id) <> 0 THEN
+    RAISE EXCEPTION 'J: all-invalid geometry without a prior set was not quarantined as Tier C';
+  END IF;
+
   -- G: a partially invalid replacement must preserve all previous geometry.
   v_id := public.upsert_nav_warning(jsonb_build_object(
     'master', jsonb_build_object(
