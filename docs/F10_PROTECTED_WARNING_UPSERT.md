@@ -166,6 +166,74 @@ No Production changes are performed by this PR or its CI. The workflow uses a di
 No Production changes are performed by this PR or its CI. The workflow uses a disposable PostgreSQL 17/PostGIS container and synthetic fixtures only.
 
 
+
+## Terminal lifecycle states and cancellation reversal contract
+
+The upsert conflict predicate also treats `cancelled` and `expired` as terminal, using the existing-row alias `current_warning.status`. An incoming scraper payload with `status = 'active'` therefore cannot reopen either state. The rejected payload is recorded in the private source-revision inbox and the function returns before changing master fields, geometry, or triage. Intentional reactivation must be a separate audited operator action.
+
+Cancellation ledger rows are append-only evidence. Reversal does not delete a row or change its original cancellation type. The F10 migration adds:
+
+- `reversed_at`
+- `reversed_by`
+- `reversal_reason`
+- `reversal_audit_id` (foreign key to the reversal audit event)
+
+A cancellation is effective only while `reversed_at IS NULL`. Consumers calculating effective cancellations must filter on that predicate. Reversal sets all four reversal fields; the row remains available for audit and history.
+
+The apply batch must capture the exact previous values in the cancellation audit patch, including `previous_status` and `previous_status_basis`, plus the exact applied values, `applied_status` and `applied_status_basis`. Reversal restores both previous fields from that audit patch. It must not infer a basis from the cancellation type or set it to NULL unless the recorded previous basis was NULL. It must abort if the warning no longer has the exact status and basis applied by that batch, or if the batch already has a reversal event.
+
+### Reviewer identity is mandatory
+
+The batch must reject an empty, placeholder, or generic reviewer identity before inserting ledger or audit rows. Set a transaction-local identity and fail closed:
+
+```sql
+BEGIN;
+SET LOCAL app.navarea_cancel_reviewer_id = 'REPLACE_WITH_REAL_REVIEWER_ID';
+
+DO $reviewer_guard$
+DECLARE
+  v_reviewer text := NULLIF(btrim(
+    current_setting('app.navarea_cancel_reviewer_id', true)
+  ), '');
+BEGIN
+  IF v_reviewer IS NULL
+     OR upper(v_reviewer) IN (
+       'REPLACE_WITH_REAL_REVIEWER_ID', 'TODO', 'UNKNOWN', 'PLACEHOLDER'
+     )
+     OR v_reviewer !~ '^[A-Za-z0-9._@:-]{3,128}
+
+The service-role-only `admin_set_nav_warning_severity` RPC checks optimistic locking but does not itself reject `edited_by_admin`, `verified_by_admin`, or superseded rows. Its current backfill caller filters protected records, but direct service-role invocation can still alter severity. Track a separate follow-up to add the protection predicate at the RPC boundary and a disposable Postgres regression test. It is deliberately not changed in F10.
+ THEN
+    RAISE EXCEPTION 'A real reviewer ID is required; cancellation batch aborted';
+  END IF;
+END;
+$reviewer_guard$;
+
+-- Every apply/reversal audit insert must use:
+-- current_setting('app.navarea_cancel_reviewer_id', true)
+-- Never hard-code a placeholder operator ID.
+```
+
+### Reversal write ordering
+
+Within one transaction:
+1. Lock the 23 target warning rows and corresponding cancellation ledger rows.
+2. Verify all current status/status_basis values still match the batch's recorded applied values.
+3. Insert one `REVERSE_CANCEL` audit event per target, with the original cancellation ID.
+4. Restore `status = diff_patch->>'previous_status'` and `status_basis = diff_patch->>'previous_status_basis'` from the original apply audit.
+5. Set the matching ledger row's `reversed_at`, `reversed_by`, `reversal_reason`, and `reversal_audit_id`.
+6. Assert exactly 23 warning rows, 23 ledger rows, and 23 reversal audit rows changed; otherwise raise and roll back.
+
+Example effective-ledger query:
+
+```sql
+SELECT *
+FROM public.nav_warning_cancellations
+WHERE reversed_at IS NULL;
+```
+
+Production has no user-defined triggers on `nav_warnings`, `nav_warning_geometries`, `nav_warning_cancellations`, or `nav_warning_audits` in the read-only schema inspection. The disposable test schema includes the relevant foreign keys and CHECK constraints; the separate Prototype-only write-protection trigger is not a Production trigger and must not be bypassed.
+
 ## Follow-up: severity RPC guard
 
 The service-role-only `admin_set_nav_warning_severity` RPC checks optimistic locking but does not itself reject `edited_by_admin`, `verified_by_admin`, or superseded rows. Its current backfill caller filters protected records, but direct service-role invocation can still alter severity. Track a separate follow-up to add the protection predicate at the RPC boundary and a disposable Postgres regression test. It is deliberately not changed in F10.
