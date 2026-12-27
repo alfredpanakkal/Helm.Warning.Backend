@@ -362,3 +362,18 @@ BEGIN
 END;
 $admin$;
 ROLLBACK;
+
+-- Trusted service-role backend access is retained.
+BEGIN;
+SET LOCAL ROLE service_role;
+DO $service$
+DECLARE
+  v_count integer;
+BEGIN
+  SELECT count(*) INTO v_count FROM public.nav_warnings_review_queue;
+  IF v_count < 2 THEN
+    RAISE EXCEPTION 'service_role lost trusted review queue access; visible=%', v_count;
+  END IF;
+END;
+$service$;
+ROLLBACK;
