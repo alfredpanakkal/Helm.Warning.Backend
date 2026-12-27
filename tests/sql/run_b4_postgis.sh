@@ -31,6 +31,7 @@ SQL
 
 psql -X -v ON_ERROR_STOP=1 -f migrations/20261120180000_harden_remaining_public_views.sql
 psql -X -v ON_ERROR_STOP=1 -f migrations/20261227090000_b4_atomic_geometry_replacement.sql
+psql -X -v ON_ERROR_STOP=1 -f migrations/20261227090500_security_invoker_warning_views.sql
 psql -X -v ON_ERROR_STOP=1 -f migrations/20261227091000_restrict_public_warning_reads.sql
 psql -X -v ON_ERROR_STOP=1 -f tests/sql/b4_assertions.sql
 echo "B4 PostgreSQL/PostGIS integration assertions passed."
