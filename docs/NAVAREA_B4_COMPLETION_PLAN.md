@@ -1,6 +1,6 @@
 # NAVAREA B4 Completion and Production-Readiness Plan
 
-**Status:** In progress — implementation and disposable verification are in PR #146  
+**Status:** In progress — PR #146 contains implementation; live Supabase validation is the remaining execution scope  
 **Target:** One implementation pull request  
 **Repository:** `alfredpanakkal/Helm.Warning.Backend`  
 **Base:** `main`  
@@ -141,3 +141,61 @@ Capture exact commands, results, skipped checks, and workflow run links. Do not 
 ## 6. Execution protocol
 
 Work in the order above. Before each phase, state its scope and acceptance checks. Make minimal changes, verify each change, and update the progress log with evidence. If a check depends on unavailable credentials or environment access, report it as blocked rather than simulate success. Do not merge the implementation PR or apply a Production migration without the required review and explicit approval.
+
+
+## 7. Live Supabase revalidation — next execution scope
+
+This section supersedes any earlier assumption that the Production security and Realtime findings have already been corrected. A fresh read-only Supabase check on 2026-12-27 reconfirmed the live state.
+
+### Phase 7A — Confirm target projects and establish safe baseline
+
+- Reconfirm the linked account/project identity and project health before every operation.
+- Production project `ocqpfbkuiomzhbxxvemi` is `ACTIVE_HEALTHY`.
+- Both connected NAVAREA Prototype projects (`lkdbnmrzuxarrbgjzesd` under Primary and `blvbymxdxibippjitkhh` under PROTOTYPE) are `INACTIVE`.
+- Capture current migration ledger, view options, view grants, RLS policies, publication members, and relevant table/function grants in a timestamped evidence record.
+- Keep this phase read-only. Do not restore, create, pause, or otherwise change project state without explicit user approval and a cost check where applicable.
+
+**Exit criteria:** Project identity and current state recorded; no database writes.
+
+### Phase 7B — Reconcile migration history safely
+
+- Compare every repository migration filename with the live Production migration ledger.
+- Map legacy 8-digit repository migrations to live 14-digit ledger entries using migration names, SQL fingerprints, and resulting schema state.
+- Investigate the four repository migrations absent from the ledger: `20261120170000`, `20261120180000`, `20261120190000`, and `20261215150000`.
+- Produce a reviewed mapping table with one of: applied-and-mapped, not-applied, superseded, or ambiguous.
+- Inspect SQL effects and dependencies for every not-applied/ambiguous migration before proposing any ledger repair or application.
+- Do not insert/delete/update ledger rows or run migrations in Production during this phase.
+
+**Exit criteria:** Every migration is accounted for with evidence; ambiguous entries are isolated; a safe ordered rollout proposal is documented. Any Production ledger repair remains a separate explicitly approved operation.
+
+### Phase 7C — Validate PR #146 changes in Prototype
+
+- Do not use Production as a test environment.
+- If an already-approved active Prototype is available, apply the PR migrations there in repository order and run the live auth/RLS/view/Realtime checks.
+- If Prototype remains inactive, stop at this gate and request explicit approval before restoring or creating any environment. Check and disclose any cost before proceeding.
+- Verify anonymous review-queue denial; authenticated non-admin denial; authenticated admin access; service-role access; public active/archive/unverified view contracts; and the frontend review-queue column contract.
+- Verify actual Realtime event delivery for `nav_warnings` and `nav_warning_geometries`, while confirming audit/admin tables are not published.
+- Re-run the geometry replacement lifecycle against isolated Prototype fixtures and verify prior geometry is preserved on partial invalid replacement.
+
+**Exit criteria:** Live Supabase auth, view, grants, and Realtime checks pass in Prototype, or the exact blocked checks are recorded with evidence.
+
+### Phase 7D — Production rollout decision and controlled execution
+
+- Complete migration-ledger reconciliation and Prototype validation first.
+- Present the exact ordered Production migration list, expected schema/security/publication changes, rollback/mitigation approach, and verification queries.
+- Obtain explicit user approval for Production migration/security/Realtime changes before executing any DDL or ledger operation.
+- Apply only the approved migrations in order; do not combine ledger repair with application unless separately justified and approved.
+- Verify review queue access, public view compatibility, RLS, migration ledger, and Realtime publication after deployment.
+- If approval is not given, keep PR #146 open and report Production as not deployed.
+
+**Exit criteria:** Production checks pass after explicitly approved rollout, or Production remains unchanged and the PR remains blocked.
+
+### Phase 7E — Finalize the existing single PR
+
+- Keep all remaining code, SQL tests, documentation, and evidence in existing branch `build/integration` and PR #146. Do not open another PR.
+- Update this plan, `PROGRESS.md`, and `REVIEW_FINDINGS.md` after each phase with exact evidence and dates.
+- Run current-head CI after the final changes; record skipped live tests accurately.
+- Obtain independent review and any available preview/browser verification. Do not claim these gates passed without evidence.
+- Keep PR #146 draft until required checks and reviews are complete; mark ready only when the agreed gates are satisfied. Do not merge without user direction.
+
+**Exit criteria:** One PR contains the final implementation and evidence, with all unresolved environment/approval gates explicitly identified.
