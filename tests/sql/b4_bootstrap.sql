@@ -53,6 +53,7 @@ CREATE TABLE public.nav_warnings (
   valid_to timestamptz,
   raw_text text,
   source_id text,
+  duplicate_of_id uuid,
   radio_frequencies text[],
   space_launch_mission text,
   span_edits jsonb,
