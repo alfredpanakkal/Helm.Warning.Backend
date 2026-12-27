@@ -341,3 +341,11 @@ PR #147's F10 migration adds reversed_at, reversed_by, reversal_reason, and reve
 
 The F10 disposable SQL suite now exercises a 23-row apply/reverse batch, exact basis restoration, reviewer-placeholder rejection, ledger reversal markers, and the Production foreign-key/CHECK constraints. Read-only Production catalog inspection found no user-defined triggers on the four warning/audit/geometry/cancellation tables. No Production data or schema was changed.
 
+
+
+### Verification follow-up
+
+- B4 PostGIS workflow #86 passed after the terminal-status guard and B4 regression assertion were added.
+- Unit workflow #868 exposed six parser-test failures: the universal continuation regex was anchored to the start of the entire tail, preventing second/third shorthand siblings from matching, and two test fixtures contained literal backslash-n text instead of actual line breaks.
+- Fixed the universal continuation matcher to continue from the current cursor, and corrected the fixtures to contain real line breaks. The corrected regex was also checked against all five observed NAVAREA IX shorthand shapes; all expected references were extracted. The NGA IV/XII regex was checked against the observed AND and comma-list shapes.
+- A successful rerun of the updated Python unit suite is still required; do not treat the parser changes as fully CI-verified yet.
