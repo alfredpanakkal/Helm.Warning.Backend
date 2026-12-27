@@ -2,9 +2,20 @@
 
 ## Scope
 
-The migration replaces only `public.upsert_nav_warning(jsonb)`. It is based on the function definition read from Production on 2026-12-27, retaining the live B4 partial-invalid-geometry behavior. It adds a conflict guard for existing rows carrying `edited_by_admin`, `verified_by_admin`, or `status = 'superseded'`.
+The F10 migration set adds a private `nav_warning_source_revisions` inbox and replaces `public.upsert_nav_warning(jsonb)`. The function is based on the definition read from Production on 2026-12-27, retaining the live B4 partial-invalid-geometry behavior. It adds a conflict guard for existing rows carrying `edited_by_admin`, `verified_by_admin`, or `status = 'superseded'`.
 
-When a conflict is protected, the function returns the existing warning UUID and exits before any master-field, geometry, or derived-triage update. New warnings and ordinary existing warnings retain normal upsert behavior.
+When a conflict is protected, the function writes the incoming payload to `nav_warning_source_revisions`, keyed by warning UUID and an MD5 fingerprint used only for idempotency. Repeated identical revisions increment `seen_count` and refresh `last_seen_at`; changed revisions create distinct pending rows. The function returns the existing warning UUID and exits before any master-field, geometry, or derived-triage update. New warnings and ordinary existing warnings retain normal upsert behavior.
+
+The revision table has RLS enabled and no `anon`/`authenticated` privileges or policies. It is not exposed through the public client or Realtime. Review pending items in the Supabase SQL Editor (trusted operator access):
+
+```sql
+SELECT canonical_id, source_id, incoming_payload, seen_count, first_seen_at, last_seen_at
+FROM public.nav_warning_source_revisions
+WHERE review_status = 'pending'
+ORDER BY last_seen_at DESC;
+```
+
+After review, an operator may mark an item `reviewed` or `dismissed` with `reviewed_by`, `reviewed_at`, and `review_note`. This PR does not add automatic approval or application of queued payloads.
 
 ## Cancellation and supersession contract
 
@@ -32,7 +43,7 @@ Production's ledger currently ends at `20261120150000`; it does not record the l
 
 Apply F10 alone using the exact file below. Do not use `supabase db push` or `supabase migration up` for this hotfix: those commands apply all migrations absent from the remote history, which could also run unrelated pending repository migrations. Supabase documents that `db push` applies all migrations not yet in the remote ledger, while `migration repair` changes only the history record and does not execute SQL ([CLI reference](https://supabase.com/docs/reference/cli/supabase-status), [deployment guide](https://supabase.com/docs/guides/deployment/database-migrations)).
 
-Exact operator sequence, after explicit Production approval:
+Exact operator sequence, after explicit Production approval. The two F10 SQL files contain no `BEGIN`/`COMMIT` statements and are applied together in one psql transaction:
 
 ```bash
 # 1. Confirm the target and inspect local-vs-remote migration history.
@@ -57,7 +68,7 @@ supabase migration list --remote=ocqpfbkuiomzhbxxvemi
 
 Do not mark the missing B4 version as applied, do not insert a synthetic B4 ledger row, and do not repair any other version during this rollout. If step 2 succeeds but step 3 fails, stop and repair only the F10 history entry; do not run a full migration batch. After the F10 migration succeeds, verify the installed function definition and run read-only assertions against existing protected records.
 
-The version `20261227080000` is intentionally earlier than PR #146's `20261227090000`. If PR #146 is later deployed, its `CREATE OR REPLACE FUNCTION` migration must first be amended to carry the same F10 guard and early return; otherwise it would replace the protected function with an unguarded one. PR #146 is not changed by this F10 branch.
+The F10 versions `20261227070000` and `20261227080000` precede PR #146's `20261227090000`. PR #146's later `CREATE OR REPLACE FUNCTION` migration must carry the same guard and revision-inbox write; otherwise it would replace the protected function with an unguarded one. PR #146 is not changed by this F10 branch.
 
 ## Evidence of prior overwrites
 
@@ -67,10 +78,15 @@ The Production audit table contains human verification and correction events for
 
 1. Pause or coordinate normal scraper ingestion for the short deployment window.
 2. Confirm Production project `ocqpfbkuiomzhbxxvemi` is the intended target and record the current `pg_get_functiondef('public.upsert_nav_warning(jsonb)'::regprocedure)` output.
-3. Apply only `migrations/20261227080000_f10_protect_admin_managed_warnings.sql` as a single transaction. Do not apply PR #146 migrations, run a full migration batch, or modify the migration ledger manually.
+3. Apply only F10 migrations `20261227070000` and `20261227080000` together using `psql --single-transaction`. Do not apply PR #146 migrations, run a full migration batch, or modify the migration ledger manually.
 4. Read back `pg_get_functiondef` and verify the conflict predicate, null-return early exit, and B4 `v_failed` preservation branch are present.
 5. Run read-only checks for protected row counts and confirm no protected row's title, QA flags, status, or geometry changed during deployment.
-6. Before resuming, inspect the scraper Actions environment for `SYNC_APPLY_CANCEL_REFS`. If it is unset/off, explicit CANCEL cross-references remain audit-only; do not mistake that existing gate for an F10 regression. Enabling it requires a separate explicit operational approval. Then monitor the next source run, confirming ordinary upserts still work and status-only cancellation/supersession paths remain available.
+6. Before resuming, inspect the scraper Actions workflow: no workflow YAML currently sets `SYNC_APPLY_CANCEL_REFS`; repository-level secrets/variables are not readable through the available GitHub connection. The code default is off, so explicit CANCEL cross-references are audit-only unless the workflow injects `1`. Enabling it requires separate explicit operational approval. Then monitor the next source run.
 7. Keep PR #146 unmerged until its later function replacement carries the same F10 guard.
 
 No Production changes are performed by this PR or its CI. The workflow uses a disposable PostgreSQL 17/PostGIS container and synthetic fixtures only.
+
+
+## Follow-up: severity RPC guard
+
+The service-role-only `admin_set_nav_warning_severity` RPC checks optimistic locking but does not itself reject `edited_by_admin`, `verified_by_admin`, or superseded rows. Its current backfill caller filters protected records, but direct service-role invocation can still alter severity. Track a separate follow-up to add the protection predicate at the RPC boundary and a disposable Postgres regression test. It is deliberately not changed in F10.
