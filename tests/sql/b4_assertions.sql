@@ -377,3 +377,29 @@ BEGIN
 END;
 $service$;
 ROLLBACK;
+
+-- Realtime consumers subscribe to warning and geometry tables; private
+-- audit/admin tables must remain outside the public publication.
+DO $realtime$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_publication_tables
+    WHERE pubname='supabase_realtime' AND schemaname='public' AND tablename='manual_ingest_queue'
+  ) OR NOT EXISTS (
+    SELECT 1 FROM pg_publication_tables
+    WHERE pubname='supabase_realtime' AND schemaname='public' AND tablename='nav_warnings'
+  ) OR NOT EXISTS (
+    SELECT 1 FROM pg_publication_tables
+    WHERE pubname='supabase_realtime' AND schemaname='public' AND tablename='nav_warning_geometries'
+  ) THEN
+    RAISE EXCEPTION 'Realtime publication is missing an expected operational table';
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM pg_publication_tables
+    WHERE pubname='supabase_realtime' AND schemaname='public'
+      AND tablename IN ('nav_warning_audits','parsing_audit_runs','parsing_correction_proposals','admin_users')
+  ) THEN
+    RAISE EXCEPTION 'Private audit/admin table is exposed through Realtime';
+  END IF;
+END;
+$realtime$;
