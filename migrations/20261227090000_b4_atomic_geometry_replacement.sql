@@ -102,7 +102,7 @@ BEGIN
             v_id,
             v_master->>'canonical_id',
             v_master->>'source_id',
-            md5(p_payload::text),
+            md5(jsonb_build_object('master', p_payload->'master', 'geometries', p_payload->'geometries')::text),
             p_payload
         )
         ON CONFLICT (warning_id, revision_hash) DO UPDATE
