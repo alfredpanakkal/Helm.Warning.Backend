@@ -186,7 +186,7 @@ The apply batch must capture the exact previous values in the cancellation audit
 
 The batch must reject an empty, placeholder, or generic reviewer identity before inserting ledger or audit rows. Set a transaction-local identity and fail closed:
 
-```sql
+~~~sql
 BEGIN;
 SET LOCAL app.navarea_cancel_reviewer_id = 'REPLACE_WITH_REAL_REVIEWER_ID';
 
@@ -200,10 +200,8 @@ BEGIN
      OR upper(v_reviewer) IN (
        'REPLACE_WITH_REAL_REVIEWER_ID', 'TODO', 'UNKNOWN', 'PLACEHOLDER'
      )
-     OR v_reviewer !~ '^[A-Za-z0-9._@:-]{3,128}
-
-The service-role-only `admin_set_nav_warning_severity` RPC checks optimistic locking but does not itself reject `edited_by_admin`, `verified_by_admin`, or superseded rows. Its current backfill caller filters protected records, but direct service-role invocation can still alter severity. Track a separate follow-up to add the protection predicate at the RPC boundary and a disposable Postgres regression test. It is deliberately not changed in F10.
- THEN
+     OR length(v_reviewer) < 3
+     OR length(v_reviewer) > 128 THEN
     RAISE EXCEPTION 'A real reviewer ID is required; cancellation batch aborted';
   END IF;
 END;
@@ -212,7 +210,7 @@ $reviewer_guard$;
 -- Every apply/reversal audit insert must use:
 -- current_setting('app.navarea_cancel_reviewer_id', true)
 -- Never hard-code a placeholder operator ID.
-```
+~~~
 
 ### Reversal write ordering
 
