@@ -43,7 +43,7 @@ BEGIN
     ALTER TABLE public.nav_warning_cancellations
       ADD CONSTRAINT nav_warning_cancellations_reversal_audit_id_fkey
       FOREIGN KEY (reversal_audit_id)
-      REFERENCES public.nav_warning_audits(audit_id) ON DELETE SET NULL;
+      REFERENCES public.nav_warning_audits(audit_id) ON DELETE RESTRICT;
   END IF;
 END;
 $reversal_fk$;
