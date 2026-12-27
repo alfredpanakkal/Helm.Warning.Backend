@@ -1,4 +1,5 @@
 name: F10 PostGIS regression
+# Disposable schema regression includes terminal-status and cancellation reversal assertions.
 
 on:
   pull_request:
