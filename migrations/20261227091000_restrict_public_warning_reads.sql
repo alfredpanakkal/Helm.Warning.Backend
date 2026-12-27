@@ -1,135 +1,130 @@
--- Limit public warning reads to active Tier-A operational records.
--- The existing admin policies remain in place so authenticated administrators
--- retain access to the review queue and all child geometries.
+-- Protect the operator-only review queue without breaking the public
+-- active, unverified-spatial, or archive view contracts.
 BEGIN;
 
 DO $preflight$
 BEGIN
-    IF NOT COALESCE((
-        SELECT relrowsecurity
-        FROM pg_class
-        WHERE oid = 'public.nav_warnings'::regclass
-    ), false) THEN
-        RAISE EXCEPTION 'nav_warnings RLS must be enabled before policy hardening';
+    IF to_regprocedure('public.is_admin()') IS NULL THEN
+        RAISE EXCEPTION 'public.is_admin() is required to protect the review queue';
     END IF;
 
-    IF NOT COALESCE((
-        SELECT relrowsecurity
-        FROM pg_class
-        WHERE oid = 'public.nav_warning_geometries'::regclass
-    ), false) THEN
-        RAISE EXCEPTION 'nav_warning_geometries RLS must be enabled before policy hardening';
+    IF NOT has_function_privilege('authenticated', 'public.is_admin()', 'EXECUTE') THEN
+        RAISE EXCEPTION 'authenticated administrators cannot execute public.is_admin()';
     END IF;
 
-    IF NOT EXISTS (
-        SELECT 1 FROM pg_policies
-        WHERE schemaname = 'public'
-          AND tablename = 'nav_warnings'
-          AND policyname = 'public read nav_warnings'
-          AND cmd = 'SELECT'
-          AND 'anon'::name = ANY(roles)
-          AND 'authenticated'::name = ANY(roles)
-    ) THEN
-        RAISE EXCEPTION 'Expected public warning SELECT policy is missing; refusing to guess policy state';
+    IF to_regclass('public.nav_warnings_review_queue') IS NULL THEN
+        RAISE EXCEPTION 'nav_warnings_review_queue is missing';
+    END IF;
+
+    IF NOT has_table_privilege('anon', 'public.nav_warnings_review_queue', 'SELECT')
+       OR NOT has_table_privilege('authenticated', 'public.nav_warnings_review_queue', 'SELECT') THEN
+        RAISE EXCEPTION 'Expected pre-existing review-queue grants are missing';
+    END IF;
+
+    IF NOT has_table_privilege('anon', 'public.nav_warnings_unverified_spatial', 'SELECT')
+       OR NOT has_table_privilege('authenticated', 'public.nav_warnings_unverified_spatial', 'SELECT')
+       OR NOT has_table_privilege('anon', 'public.nav_warnings_archive', 'SELECT')
+       OR NOT has_table_privilege('authenticated', 'public.nav_warnings_archive', 'SELECT') THEN
+        RAISE EXCEPTION 'Public unverified/archive view grants must be preserved';
     END IF;
 
     IF NOT EXISTS (
         SELECT 1 FROM pg_policies
-        WHERE schemaname = 'public'
-          AND tablename = 'nav_warning_geometries'
-          AND policyname = 'public read geometries'
-          AND cmd = 'SELECT'
-          AND 'anon'::name = ANY(roles)
-          AND 'authenticated'::name = ANY(roles)
-    ) THEN
-        RAISE EXCEPTION 'Expected public geometry SELECT policy is missing; refusing to guess policy state';
-    END IF;
-
-    IF NOT EXISTS (
+        WHERE schemaname='public' AND tablename='nav_warnings'
+          AND policyname='public read nav_warnings' AND qual='true'
+    ) OR NOT EXISTS (
         SELECT 1 FROM pg_policies
-        WHERE schemaname = 'public'
-          AND tablename = 'nav_warnings'
-          AND policyname = 'admin_write_nav_warnings'
-          AND cmd = 'ALL'
-          AND 'authenticated'::name = ANY(roles)
+        WHERE schemaname='public' AND tablename='nav_warning_geometries'
+          AND policyname='public read geometries' AND qual='true'
     ) THEN
-        RAISE EXCEPTION 'Authenticated admin warning policy is missing; refusing to remove admin access';
-    END IF;
-
-    IF NOT EXISTS (
-        SELECT 1 FROM pg_policies
-        WHERE schemaname = 'public'
-          AND tablename = 'nav_warning_geometries'
-          AND policyname = 'nwg_admin_all'
-          AND cmd = 'ALL'
-          AND 'authenticated'::name = ANY(roles)
-    ) THEN
-        RAISE EXCEPTION 'Authenticated admin geometry policy is missing; refusing to remove admin access';
+        RAISE EXCEPTION 'Public base-table read policies differ from the expected public warning contract';
     END IF;
 END;
 $preflight$;
 
--- The public map reads only active, publishable Tier-A records. Tier B/C,
--- superseded, cancelled and archived records remain available to admins only.
-ALTER POLICY "public read nav_warnings"
-    ON public.nav_warnings
-    USING (status = 'active' AND triage_tier = 'A');
+-- Preserve the original 15-column order and append the columns consumed by
+-- fetchReviewQueueRows(), including the id alias expected by PostgREST.
+CREATE OR REPLACE VIEW public.nav_warnings_review_queue AS
+SELECT
+    w.id AS warning_id,
+    w.canonical_id,
+    w.navarea,
+    w.title,
+    w.status,
+    w.triage_tier,
+    w.data_quality,
+    w.parsing_method,
+    w.qa_flags,
+    w.unplotted_reason,
+    w.raw_text,
+    w.span_edits,
+    w.issued_at,
+    w.created_at,
+    w.severity,
+    w.area_text,
+    w.categories,
+    w.duplicate_of_id,
+    w.valid_from,
+    w.valid_to,
+    w.updated_at,
+    w.id AS id
+FROM public.nav_warnings AS w
+WHERE w.triage_tier = 'B'
+  AND w.status IN ('active', 'superseded')
+  AND public.is_admin()
+ORDER BY w.issued_at DESC NULLS LAST;
 
--- Apply the same boundary to direct child-geometry reads. The parent lookup
--- uses the already-restricted warning policy for public roles.
-ALTER POLICY "public read geometries"
-    ON public.nav_warning_geometries
-    USING (
-        EXISTS (
-            SELECT 1
-            FROM public.nav_warnings AS w
-            WHERE w.id = warning_id
-              AND w.status = 'active'
-              AND w.triage_tier = 'A'
-        )
-    );
+-- CREATE OR REPLACE VIEW can reset view options; explicitly restore invoker
+-- semantics after replacing the definition.
+ALTER VIEW public.nav_warnings_review_queue
+    SET (security_invoker = true);
+
+-- Anon must not read the operator queue. Authenticated admins retain access;
+-- the view predicate returns no rows to authenticated non-admin users.
+REVOKE SELECT ON public.nav_warnings_review_queue FROM anon, PUBLIC;
+GRANT SELECT ON public.nav_warnings_review_queue TO authenticated, service_role;
 
 DO $assert$
 BEGIN
-    IF NOT EXISTS (
-        SELECT 1 FROM pg_policies
-        WHERE schemaname = 'public'
-          AND tablename = 'nav_warnings'
-          AND policyname = 'public read nav_warnings'
-          AND qual ILIKE '%status%'
-          AND qual ILIKE '%active%'
-          AND qual ILIKE '%triage_tier%'
-          AND qual ILIKE '%A%'
-    ) THEN
-        RAISE EXCEPTION 'Public warning policy was not narrowed to active Tier A';
+    IF NOT COALESCE((
+        SELECT reloptions @> ARRAY['security_invoker=true']
+        FROM pg_class
+        WHERE oid='public.nav_warnings_review_queue'::regclass
+    ), false) THEN
+        RAISE EXCEPTION 'Review queue view must use security_invoker=true';
     END IF;
 
-    IF NOT EXISTS (
-        SELECT 1 FROM pg_policies
-        WHERE schemaname = 'public'
-          AND tablename = 'nav_warning_geometries'
-          AND policyname = 'public read geometries'
-          AND qual ILIKE '%nav_warnings%'
-          AND qual ILIKE '%triage_tier%'
-          AND qual ILIKE '%A%'
-    ) THEN
-        RAISE EXCEPTION 'Public geometry policy was not narrowed to active Tier A';
+    IF has_table_privilege('anon', 'public.nav_warnings_review_queue', 'SELECT') THEN
+        RAISE EXCEPTION 'Anonymous SELECT privilege remains on the review queue';
     END IF;
 
-    IF NOT EXISTS (
-        SELECT 1 FROM pg_policies
-        WHERE schemaname = 'public'
-          AND tablename = 'nav_warnings'
-          AND policyname = 'admin_write_nav_warnings'
-          AND cmd = 'ALL'
-    ) OR NOT EXISTS (
-        SELECT 1 FROM pg_policies
-        WHERE schemaname = 'public'
-          AND tablename = 'nav_warning_geometries'
-          AND policyname = 'nwg_admin_all'
-          AND cmd = 'ALL'
+    IF NOT has_table_privilege('authenticated', 'public.nav_warnings_review_queue', 'SELECT')
+       OR NOT has_table_privilege('service_role', 'public.nav_warnings_review_queue', 'SELECT') THEN
+        RAISE EXCEPTION 'Authenticated/service-role review queue access was not preserved';
+    END IF;
+
+    IF NOT has_table_privilege('anon', 'public.nav_warnings_unverified_spatial', 'SELECT')
+       OR NOT has_table_privilege('anon', 'public.nav_warnings_archive', 'SELECT') THEN
+        RAISE EXCEPTION 'Public unverified/archive view access was unexpectedly removed';
+    END IF;
+
+    IF NOT (
+        SELECT pg_get_viewdef('public.nav_warnings_review_queue'::regclass, true) ILIKE '%is_admin%'
     ) THEN
-        RAISE EXCEPTION 'Authenticated admin policies were not preserved';
+        RAISE EXCEPTION 'Review queue view is missing its admin-only predicate';
+    END IF;
+
+    IF (
+        SELECT count(*)
+        FROM information_schema.columns
+        WHERE table_schema='public'
+          AND table_name='nav_warnings_review_queue'
+          AND column_name IN (
+            'id','area_text','categories','duplicate_of_id',
+            'valid_from','valid_to','updated_at'
+          )
+    ) <> 7 THEN
+        RAISE EXCEPTION 'Review queue view does not expose the complete frontend column contract';
     END IF;
 END;
 $assert$;
