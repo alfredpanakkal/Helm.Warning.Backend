@@ -125,3 +125,53 @@ This drift must be reconciled manually before any Production migration. Do not a
 3. Production security/Realtime migrations require explicit approval before application.
 4. No Vercel preview exists for this backend repository; browser verification is unavailable.
 5. Independent fresh-context reviewer is unavailable; PR remains draft.
+
+
+## Fresh Supabase recheck — 2026-12-27 11:30 +05:00
+
+A new read-only check was run through the connected Supabase integration after the initial PR #146 status report.
+
+### Project health
+
+| Account / project | Project ref | Live status |
+|---|---|---|
+| Primary — NAVAREA PRODUCTION | `ocqpfbkuiomzhbxxvemi` | `ACTIVE_HEALTHY` |
+| Primary — NAVAREA PROTOTYPING | `lkdbnmrzuxarrbgjzesd` | `INACTIVE` |
+| PROTOTYPE — NAVAREA PROTOTYPING | `blvbymxdxibippjitkhh` | `INACTIVE` |
+
+No inactive project was restored, no new project/branch was created, and no project cost was incurred.
+
+### Fresh live SQL results
+
+- `nav_warnings_active_spatial`: no `security_invoker=true`; anon SELECT remains granted.
+- `nav_warnings_review_queue`: no `security_invoker=true`; anon SELECT remains granted.
+- `nav_warnings_archive`: `security_invoker=true`; anon SELECT remains granted.
+- `nav_warnings_unverified_spatial`: `security_invoker=true`; anon SELECT remains granted.
+- `supabase_realtime` contains `manual_ingest_queue` only. It does not yet contain `nav_warnings` or `nav_warning_geometries`.
+
+This independently reconfirms that the review-queue exposure and missing warning/geometry Realtime publication are still present in Production. The fixes in PR #146 are proposed changes only; they are not live until approved and applied.
+
+### Migration ledger recheck
+
+The connected `list_migrations` result returned the same 11 Production ledger versions previously recorded. Repository versions `20261120170000`, `20261120180000`, `20261120190000`, and `20261215150000` remain absent from the live ledger. Earlier live versions still need mapping to legacy 8-digit migration filenames.
+
+### Scope and safety
+
+- All calls in this recheck were project listing/health reads, migration listing, and SELECT catalog queries.
+- No DDL, DML, grant/revoke, policy change, migration application, publication change, or ledger repair was executed.
+- PR #146 remains the only implementation PR for this work and remains draft/unmerged.
+- The new next-execution sequence is documented in Section 7 of `docs/NAVAREA_B4_COMPLETION_PLAN.md`: read-only baseline → migration reconciliation → Prototype validation → explicitly approved Production rollout → final checks in PR #146.
+
+### Updated gate status
+
+| Gate | Status |
+|---|---|
+| Production project health | Verified active |
+| Review queue anon access removed in Production | **Not done — still exposed** |
+| Active-spatial view security-invoker option | **Not done — absent** |
+| Warning/geometry Realtime publication in Production | **Not done — tables absent** |
+| Migration ledger fully reconciled | **Not done** |
+| Prototype live auth/Realtime validation | **Blocked — both Prototype projects inactive** |
+| Production migration/security approval | **Not yet requested/granted** |
+| PR #146 | Open, draft, unmerged |
+
