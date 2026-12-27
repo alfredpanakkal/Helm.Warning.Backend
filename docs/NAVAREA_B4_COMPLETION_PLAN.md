@@ -1,6 +1,6 @@
 # NAVAREA B4 Completion and Production-Readiness Plan
 
-**Status:** Planning / not yet implemented  
+**Status:** In progress — implementation and disposable verification are in PR #146  
 **Target:** One implementation pull request  
 **Repository:** `alfredpanakkal/Helm.Warning.Backend`  
 **Base:** `main`  
