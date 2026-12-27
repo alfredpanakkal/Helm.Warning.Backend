@@ -1,6 +1,6 @@
 # NAVAREA B4 Completion and Production-Readiness Plan
 
-**Status:** In progress — PR #146 contains implementation; live Supabase validation is the remaining execution scope  
+**Status:** In progress — Phase 7A complete; Phase 7B schema effects checked but ledger provenance remains unresolved; Phase 7C requires Prototype restore approval  
 **Target:** One implementation pull request  
 **Repository:** `alfredpanakkal/Helm.Warning.Backend`  
 **Base:** `main`  
@@ -199,3 +199,86 @@ This section supersedes any earlier assumption that the Production security and 
 - Keep PR #146 draft until required checks and reviews are complete; mark ready only when the agreed gates are satisfied. Do not merge without user direction.
 
 **Exit criteria:** One PR contains the final implementation and evidence, with all unresolved environment/approval gates explicitly identified.
+
+
+## 8. Execution evidence — 2026-12-27
+
+### Step 0 refresh
+
+- Current branch head: `30cfff34ec3df66be3098a5e5629c0d8602b3d17`.
+- `build/integration` remains 45 commits ahead of `main`, 0 behind at the initial refresh; the subsequent commits are limited to SQL regression tests, CI dependency installation/test isolation, and documentation.
+- PR #146 remains the single open Draft implementation PR.
+- `AGENTS.md`, `README.md`, `agent.md`, the plan, progress, review findings, migration directory, CI workflows, and relevant triage/test modules were inspected. `CLAUDE.md` is absent.
+- Current-head Unit Tests run #811 passed: 1,054 tests, 3 skipped. The 3 skips are live Supabase E2E tests without scratch credentials.
+- Current-head B4 PostGIS integration run #24 passed with PostgreSQL 17/PostGIS and `wal_level=logical`.
+- Current-head frontend CI in run #811 passed: Bun install, TypeScript check, and production build.
+- Python CI now installs `requirements.txt`. This exposed tests that mocked only the REST Gemini transport while the installed SDK was now the primary transport. The tests were updated to mock the SDK and model-verification request separately; final run #811 passed.
+
+### Additional B4 regression coverage
+
+Added two disposable SQL cases to `tests/sql/b4_assertions.sql`:
+- I — no previous geometry + one valid and one invalid candidate: retain the valid candidate, route to Tier B, and set `has_incomplete_zone`.
+- J — no previous geometry + all invalid candidates: route to Tier C with `no_valid_geometry` and persist no geometry.
+
+Both passed in B4 PostGIS integration run #24. The existing Python suite already covers inferred and AI-parsed geometry routing to Tier B.
+
+### Phase 7A — project identity and state
+
+Fresh Supabase project checks confirm:
+- Primary / NAVAREA PRODUCTION: `ocqpfbkuiomzhbxxvemi`, `ACTIVE_HEALTHY`.
+- Primary / NAVAREA PROTOTYPING: `lkdbnmrzuxarrbgjzesd`, `INACTIVE`.
+- PROTOTYPE account / NAVAREA PROTOTYPING: `blvbymxdxibippjitkhh`, `INACTIVE`.
+- Both Prototype organizations report the Free plan.
+- No project was restored, created, or otherwise modified.
+
+**Phase 7A complete.**
+
+### Phase 7B — migration-ledger reconciliation
+
+The live ledger still contains 11 versions. The eight September/early-October entries are historical ledger entries whose corresponding source files are absent from the current repository migration directory. They cannot be fingerprint-mapped from this checkout alone.
+
+| Live ledger version | Ledger name | Repository mapping / evidence |
+|---|---|---|
+| `20260918161559` | `create_navarea_tables` | Historical ledger-only entry; source file absent |
+| `20260918161651` | `add_missing_columns` | Historical ledger-only entry; source file absent |
+| `20260918182006` | `nav_warnings_map_view` | Historical ledger-only entry; source file absent |
+| `20260918182020` | `archive_nav_warnings` | Historical ledger-only entry; source file absent |
+| `20260918182100` | `harden_archive_fn_permissions` | Historical ledger-only entry; source file absent |
+| `20260918184510` | `grant_service_role_dml` | Historical ledger-only entry; source file absent |
+| `20260918184609` | `harden_internal_table_rls` | Historical ledger-only entry; source file absent |
+| `20261005113949` | `create_nav_warnings_admin_view` | Historical ledger-only entry; source file absent |
+| `20261115051416` | `audited_severity_backfill` | Maps by migration name to `20261115_audited_severity_backfill.sql` |
+| `20261120085120` | `block_spatial_ref_sys_api_writes` | Maps by name and live function to `20261120_spatial_ref_sys_api_write_guard.sql` |
+| `20261120150000` | `sync_spatial_ref_sys_api_guard` | Exact repository version match |
+
+The following repository migrations remain absent from the ledger, but their intended schema effects were found in Production:
+
+| Missing version | Live schema evidence | Assessment |
+|---|---|---|
+| `20261120170000` | Internal audit/operations tables deny anon/authenticated SELECT while service_role retains SELECT; admin tables deny anon SELECT while authenticated SELECT remains; tested non-CRUD privileges are absent | Effect present; migration provenance unknown |
+| `20261120180000` | Archive and unverified-spatial views have `security_invoker=true` | Effect present; migration provenance unknown |
+| `20261120190000` | `private.block_spatial_ref_sys_writes()` exists and its live definition contains the PostgREST error-header detail | Effect present; migration provenance unknown |
+| `20261215150000` | `public.find_route_warning_candidates(jsonb, double precision)` exists and its definition uses `ST_DWithin` and GeoJSON | Effect present; migration provenance unknown |
+
+The `authenticator` role's `pgrst.db_pre_request` setting points to `private.block_spatial_ref_sys_writes`, consistent with the recorded 20261120150000 guard migration.
+
+**Phase 7B remains Partial:** schema effects are present for all four missing versions, but the ledger does not record them and the original application provenance cannot be proven from live schema alone. Do not reapply or mark them applied automatically. Manual migration-history reconciliation remains required before Production rollout.
+
+### Fresh security/advisor review
+
+The current Production advisor results include:
+- ERROR: `nav_warnings_active_spatial` and `nav_warnings_review_queue` are still flagged as security-definer views.
+- ERROR: `spatial_ref_sys` has RLS disabled (pre-existing PostGIS extension/schema issue).
+- WARN: PostGIS extension remains in `public`.
+- WARN: `public.rls_auto_enable()` and PostGIS `st_estimatedextent` overloads are reported as security-definer functions executable by API roles. `rls_auto_enable()` is registered as the `ensure_rls` `ddl_command_end` event trigger; it is not part of the B4 application RPC surface. `public.is_admin()` is intentionally security-definer and returns only the caller's server-controlled `app_metadata.role = admin` boolean.
+- Performance INFO/WARN: two unindexed foreign keys, nine RLS initplan findings, six multiple-permissive-policy findings, two duplicate-index findings, and unused-index/no-primary-key advisories on existing backup/internal tables.
+
+These findings are documented as pre-existing and outside this B4 plan unless they directly affect the new review-queue/publication changes. No unrelated Production policy, extension, index, or schema changes were made.
+
+### Remaining gated phases
+
+- Phase 7C: blocked because both Prototype projects are inactive. Restoring either project is an environment change and requires explicit approval. No project was restored.
+- Phase 7D: Production migration/security/Realtime rollout remains blocked pending completed ledger reconciliation, Prototype validation, and explicit Production approval.
+- Phase 7E: manual review of all PR-changed files and relevant B4 code/tests completed. No independent reviewer/subagent or `/code-review` / `/security-review` command is available. PR #146 has no submitted reviews or review threads. No backend Vercel preview exists and the available browser connector cannot navigate to a new preview, so browser-flow verification is blocked.
+
+No Production DDL/DML, grants/revokes, RLS policy changes, publication changes, ledger writes, project restores, or new project/branch creation were performed.
