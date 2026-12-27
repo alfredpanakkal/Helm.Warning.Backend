@@ -1,0 +1,3 @@
+# Minimal CLI project context for F10 migration-history repair.
+# This is a local CLI identifier only; it does not configure or mutate a hosted project.
+project_id = "helm-warning-backend"
