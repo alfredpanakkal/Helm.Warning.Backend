@@ -565,3 +565,62 @@ BEGIN
   END IF;
 END;
 $wal$;
+
+
+-- F10/B4 compatibility: terminal lifecycle statuses cannot be reopened by
+-- an active scraper payload after the later B4 function replaces F10.
+DO $terminal_guard$
+DECLARE
+  v_cancelled uuid;
+  v_expired uuid;
+  v_payload jsonb;
+BEGIN
+  v_payload := jsonb_build_object(
+    'master',jsonb_build_object(
+      'canonical_id','B4 TERMINAL CANCELLED','navarea','TEST',
+      'title','Original cancelled','status','active','triage_tier','C',
+      'data_quality','EXPLICIT','parsing_method','RULE','qa_flags','[]'::jsonb,
+      'raw_text','Original cancelled raw','source_id','b4-terminal-test'
+    ),
+    'geometries',jsonb_build_array(jsonb_build_object(
+      'zone_label','original','feature_type','POINT',
+      'geojson',jsonb_build_object('type','Point','coordinates',jsonb_build_array(1,2))
+    ))
+  );
+  v_cancelled := public.upsert_nav_warning(v_payload);
+  UPDATE public.nav_warnings
+     SET status='cancelled',status_basis='cancelled_by_cross_reference'
+   WHERE id=v_cancelled;
+
+  v_payload := jsonb_set(v_payload,'{master,title}',to_jsonb('Scraper replacement cancelled'::text));
+  PERFORM public.upsert_nav_warning(v_payload);
+
+  v_payload := jsonb_set(v_payload,'{master,canonical_id}',to_jsonb('B4 TERMINAL EXPIRED'::text));
+  v_payload := jsonb_set(v_payload,'{master,title}',to_jsonb('Original expired'::text));
+  v_expired := public.upsert_nav_warning(v_payload);
+  UPDATE public.nav_warnings
+     SET status='expired',status_basis='expired_by_validity'
+   WHERE id=v_expired;
+
+  v_payload := jsonb_set(v_payload,'{master,title}',to_jsonb('Scraper replacement expired'::text));
+  PERFORM public.upsert_nav_warning(v_payload);
+
+  IF NOT EXISTS (
+    SELECT 1 FROM public.nav_warnings
+    WHERE id=v_cancelled AND status='cancelled'
+      AND status_basis='cancelled_by_cross_reference'
+      AND title='Original cancelled'
+  ) OR NOT EXISTS (
+    SELECT 1 FROM public.nav_warnings
+    WHERE id=v_expired AND status='expired'
+      AND status_basis='expired_by_validity'
+      AND title='Original expired'
+  ) OR (
+    SELECT count(*) FROM public.nav_warning_source_revisions r
+    WHERE r.warning_id IN (v_cancelled,v_expired)
+      AND r.review_status='pending'
+  ) <> 2 THEN
+    RAISE EXCEPTION 'B4/F10 terminal guard failed: cancelled/expired row was reopened or revision not queued';
+  END IF;
+END;
+$terminal_guard$;
