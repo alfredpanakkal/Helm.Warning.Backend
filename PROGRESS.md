@@ -311,7 +311,7 @@ This is recorded as F-013 in `REVIEW_FINDINGS.md`. It is outside the B4 scope an
 A read-only Production scan of raw_messages.full_raw_text searched every NAVAREA region for a fully qualified CANCEL NAVAREA ... n/yy followed by comma- or AND-separated shorthand references.
 
 - 12 source notices contained multi-reference shorthand.
-- 11 shorthand target IDs followed the first fully-qualified reference.
+- 12 shorthand target IDs followed the first fully-qualified reference.
 - Affected sources: NAVAREA IV 1157/26, 917/26; NAVAREA IX 451/26, 448/26, 418/26, 415/26, 570/25, 410/26.
 - Existing comma-list handling in the NGA IV/XII memo parser already captured comma-separated siblings, but it did not capture an AND n/yy sibling. The universal parser captured only the first fully-qualified reference and missed subsequent comma/AND siblings.
 - Updated scripts/navarea_universal_parser.py to collect immediately continued comma/AND references, including line breaks and an optional repeated NAVAREA prefix.
@@ -331,6 +331,7 @@ A read-only Production scan of raw_messages.full_raw_text searched every NAVAREA
 | NAVAREA IV 161/26 | cancelled by verified-snapshot absence |
 | NAVAREA IX 403/26 | no matching DB row, including zero-padded ID |
 | NAVAREA IX 404/26 | no matching DB row, including zero-padded ID |
+| NAVAREA IX 280/25 | no matching DB row, including zero-padded ID |
 | NAVAREA IX 332/25 | no matching DB row, including zero-padded ID |
 
 These are discovery results only. They do not establish that every active target should now be cancelled; the relevant source notices still require coordinator-source review and exact cancellation checks. SYNC_APPLY_CANCEL_REFS remains unchanged/off.
