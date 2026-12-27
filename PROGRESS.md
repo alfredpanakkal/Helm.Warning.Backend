@@ -260,3 +260,21 @@ No Production DDL/DML, grants/revokes, RLS policies, Realtime publication change
 - The test warning for intentionally invalid GeoJSON is expected from negative lifecycle cases.
 
 **Phase 1 regression additions complete. Phase 5 verification complete for current code; Phase 7B remains partial, Phase 7C–7D remain gated, and Phase 7E remains partial due independent-review/preview limitations.**
+
+
+### Final review — source-registry discrepancy
+
+Read-only catalog inspection found a separate pre-existing compatibility issue outside the B4 plan:
+- `public.sources_registry` has RLS enabled and anon/authenticated SELECT grants but no RLS policies; its current row count is zero, so API reads return no rows.
+- The legacy `20261112_rpc_write_security_and_sources_registry.sql` migration defines a public SELECT policy for that table, but the live policy is absent.
+- The live `upsert_nav_warning(jsonb)` RPC is executable only by service_role/postgres/supabase_admin; the legacy migration grants authenticated as well. Current service-role-only access is more restrictive, and no grant was broadened.
+- `raw_messages` and `in_force_snapshots` retain explicit public-read policies; these are not the same issue.
+
+This is recorded as F-013 in `REVIEW_FINDINGS.md`. It is outside the B4 scope and would require a separately reviewed security-policy decision; no Production change was made.
+
+### Final current-head CI
+
+- Unit Tests run #820 on head `a67d07ec5beed0dc75597b1d084491597a19d279`: success, 1,054 tests, 3 skipped.
+- Frontend type-check/build in run #820: success.
+- B4 PostGIS run #42 on the same head: success.
+- Final docs-only commit after those checks is being verified by CI; no application or SQL changes are included in that docs-only commit.
