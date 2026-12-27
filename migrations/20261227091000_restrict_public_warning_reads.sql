@@ -71,7 +71,7 @@ SELECT
 FROM public.nav_warnings AS w
 WHERE w.triage_tier = 'B'
   AND w.status IN ('active', 'superseded')
-  AND public.is_admin()
+  AND (public.is_admin() OR current_user = 'service_role')
 ORDER BY w.issued_at DESC NULLS LAST;
 
 -- CREATE OR REPLACE VIEW can reset view options; explicitly restore invoker
@@ -83,6 +83,7 @@ ALTER VIEW public.nav_warnings_review_queue
 -- the view predicate returns no rows to authenticated non-admin users.
 REVOKE SELECT ON public.nav_warnings_review_queue FROM anon, PUBLIC;
 GRANT SELECT ON public.nav_warnings_review_queue TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.is_admin() TO service_role;
 
 DO $assert$
 BEGIN
@@ -99,7 +100,8 @@ BEGIN
     END IF;
 
     IF NOT has_table_privilege('authenticated', 'public.nav_warnings_review_queue', 'SELECT')
-       OR NOT has_table_privilege('service_role', 'public.nav_warnings_review_queue', 'SELECT') THEN
+       OR NOT has_table_privilege('service_role', 'public.nav_warnings_review_queue', 'SELECT')
+       OR NOT has_function_privilege('service_role', 'public.is_admin()', 'EXECUTE') THEN
         RAISE EXCEPTION 'Authenticated/service-role review queue access was not preserved';
     END IF;
 
@@ -111,7 +113,7 @@ BEGIN
     IF NOT (
         SELECT pg_get_viewdef('public.nav_warnings_review_queue'::regclass, true) ILIKE '%is_admin%'
     ) THEN
-        RAISE EXCEPTION 'Review queue view is missing its admin-only predicate';
+        RAISE EXCEPTION 'Review queue view is missing its authenticated-admin/service-role predicate';
     END IF;
 
     IF (
