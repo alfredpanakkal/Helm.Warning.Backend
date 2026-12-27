@@ -220,7 +220,7 @@ Added two disposable SQL cases to `tests/sql/b4_assertions.sql`:
 - I — no previous geometry + one valid and one invalid candidate: retain the valid candidate, route to Tier B, and set `has_incomplete_zone`.
 - J — no previous geometry + all invalid candidates: route to Tier C with `no_valid_geometry` and persist no geometry.
 
-Both passed in B4 PostGIS integration run #24. The existing Python suite already covers inferred and AI-parsed geometry routing to Tier B.
+Both passed in B4 PostGIS integration run #24. A further explicit assertion now verifies that a superseded Tier-B warning remains visible to an authenticated admin in the review queue; it passed in B4 PostGIS run #35. The first placement of that assertion under the database owner correctly returned no rows because the view is admin-gated; the assertion was moved into the authenticated-admin test transaction. The existing Python suite already covers inferred and AI-parsed geometry routing to Tier B.
 
 ### Phase 7A — project identity and state
 
@@ -282,3 +282,11 @@ These findings are documented as pre-existing and outside this B4 plan unless th
 - Phase 7E: manual review of all PR-changed files and relevant B4 code/tests completed. No independent reviewer/subagent or `/code-review` / `/security-review` command is available. PR #146 has no submitted reviews or review threads. No backend Vercel preview exists and the available browser connector cannot navigate to a new preview, so browser-flow verification is blocked.
 
 No Production DDL/DML, grants/revokes, RLS policy changes, publication changes, ledger writes, project restores, or new project/branch creation were performed.
+
+
+### Final current-head verification — 2026-12-27
+
+- Current branch head: `1c08401f41c2f65da9169691508b7cea8174bb84`.
+- Unit Tests run #816 on the immediately preceding code head passed: 1,054 tests, 3 skipped. The subsequent commit changed only SQL assertions.
+- B4 PostGIS integration run #35 passed on current head and confirmed the added superseded Tier-B review-queue assertion under the authenticated-admin role.
+- The initial B4 run #34 failed because the new assertion was executed as the database owner, which correctly does not satisfy the admin-only review predicate. The test was corrected to run under the authenticated admin role; no production migration change was required.
