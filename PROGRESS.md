@@ -296,3 +296,48 @@ This is recorded as F-013 in `REVIEW_FINDINGS.md`. It is outside the B4 scope an
 - B4 PostGIS integration run #52 passed on the same head.
 - PR #146 is still Draft/open/unmerged and mergeable/clean. It is the only PR from `build/integration`; unrelated PR #143 remains open and untouched.
 - No Vercel project is connected to this backend repository; no preview/browser verification is claimed.
+
+
+## Follow-up — terminal statuses and shorthand CANCEL references (2026-12-28)
+
+### Terminal upsert guard
+
+- PR #146's later B4 upsert_nav_warning replacement now preserves cancelled, expired, and superseded using current_warning.status in the ON CONFLICT ... DO UPDATE WHERE guard.
+- The same terminal-state predicate is present in PR #147's earlier F10 function migration. The two function definitions therefore remain compatible in migration order.
+- Disposable SQL assertions call the real function with incoming status='active' against existing cancelled and expired rows. The expected behaviour is no master/geometry/status overwrite and one pending source-revision item per rejected payload.
+
+### All-area shorthand reference rescan
+
+A read-only Production scan of raw_messages.full_raw_text searched every NAVAREA region for a fully qualified CANCEL NAVAREA ... n/yy followed by comma- or AND-separated shorthand references.
+
+- 12 source notices contained multi-reference shorthand.
+- 11 shorthand target IDs followed the first fully-qualified reference.
+- Affected sources: NAVAREA IV 1157/26, 917/26; NAVAREA IX 451/26, 448/26, 418/26, 415/26, 570/25, 410/26.
+- Existing comma-list handling in the NGA IV/XII memo parser already captured comma-separated siblings, but it did not capture an AND n/yy sibling. The universal parser captured only the first fully-qualified reference and missed subsequent comma/AND siblings.
+- Updated scripts/navarea_universal_parser.py to collect immediately continued comma/AND references, including line breaks and an optional repeated NAVAREA prefix.
+- Updated shared/nga_memo_text.py to collect both comma- and AND-separated siblings. The shared sync resolver already consumes every structured cross_refs entry, so no sync-engine resolver change or environment-setting change was required.
+
+### Status of newly discovered targets
+
+| Target | Current Production status |
+|---|---|
+| NAVAREA IX 445/26 | active |
+| NAVAREA IX 420/26 | active |
+| NAVAREA IX 032/26 | active |
+| NAVAREA IX 246/25 | active |
+| NAVAREA IX 375/25 | active |
+| NAVAREA IX 439/25 | active |
+| NAVAREA IV 1127/26 | cancelled by verified-snapshot absence |
+| NAVAREA IV 161/26 | cancelled by verified-snapshot absence |
+| NAVAREA IX 403/26 | no matching DB row, including zero-padded ID |
+| NAVAREA IX 404/26 | no matching DB row, including zero-padded ID |
+| NAVAREA IX 332/25 | no matching DB row, including zero-padded ID |
+
+These are discovery results only. They do not establish that every active target should now be cancelled; the relevant source notices still require coordinator-source review and exact cancellation checks. SYNC_APPLY_CANCEL_REFS remains unchanged/off.
+
+### Reversal ledger contract
+
+PR #147's F10 migration adds reversed_at, reversed_by, reversal_reason, and reversal_audit_id to nav_warning_cancellations. A row is effective only when reversed_at IS NULL. Reversal restores the exact recorded previous status and status_basis, appends a REVERSE_CANCEL audit event, and marks the original ledger row rather than deleting it.
+
+The F10 disposable SQL suite now exercises a 23-row apply/reverse batch, exact basis restoration, reviewer-placeholder rejection, ledger reversal markers, and the Production foreign-key/CHECK constraints. Read-only Production catalog inspection found no user-defined triggers on the four warning/audit/geometry/cancellation tables. No Production data or schema was changed.
+
