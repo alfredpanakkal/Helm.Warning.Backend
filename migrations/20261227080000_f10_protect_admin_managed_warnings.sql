@@ -121,7 +121,7 @@ BEGIN
         source_id = EXCLUDED.source_id,
         updated_at = now()
     -- Freeze the complete row (including its child geometry set) once an
-    -- operator has edited/verified it, or the warning is superseded.
+    -- operator has edited/verified it, or its lifecycle status is terminal.
     WHERE NOT (
         COALESCE(current_warning.qa_flags, '[]'::jsonb)
             ?| ARRAY['edited_by_admin', 'verified_by_admin']
