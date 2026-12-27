@@ -5,7 +5,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [main]
+    branches: [main, fix/f10-protect-admin-managed-warnings]
   workflow_dispatch:
 
 permissions:
