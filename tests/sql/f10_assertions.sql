@@ -8,6 +8,8 @@ DECLARE
     v_geom_id uuid;
     v_returned_id uuid;
     v_count integer;
+    v_revision_count integer;
+    v_payload jsonb;
 BEGIN
     -- Verified warning with a real PostGIS geometry.
     v_verified_id := public.upsert_nav_warning(jsonb_build_object(
@@ -28,7 +30,7 @@ BEGIN
       WHERE warning_id=v_verified_id;
 
     -- A later scraper parse tries to replace every protected master field and geometry.
-    v_returned_id := public.upsert_nav_warning(jsonb_build_object(
+    v_payload := jsonb_build_object(
       'master', jsonb_build_object(
         'canonical_id','F10 VERIFIED 001','navarea','TEST',
         'title','Scraper replacement title','area_text','Scraper replacement area',
@@ -41,7 +43,34 @@ BEGIN
         'zone_label','replacement geometry','feature_type','POINT','buffer_nm',99,
         'geojson',jsonb_build_object('type','Point','coordinates',jsonb_build_array(30,40))
       ))
-    ));
+    );
+    v_returned_id := public.upsert_nav_warning(v_payload);
+    -- Identical source re-runs update the observation count, not create duplicates.
+    PERFORM public.upsert_nav_warning(v_payload);
+
+    -- A genuinely changed source revision must create a second review item.
+    v_payload := jsonb_set(v_payload, '{master,title}', to_jsonb('Second source revision'::text));
+    v_payload := jsonb_set(v_payload, '{master,raw_text}', to_jsonb('Second source bulletin text'::text));
+    PERFORM public.upsert_nav_warning(v_payload);
+
+    SELECT count(*) INTO v_revision_count
+      FROM public.nav_warning_source_revisions
+     WHERE warning_id=v_verified_id;
+    IF v_revision_count <> 2
+       OR NOT EXISTS (
+         SELECT 1 FROM public.nav_warning_source_revisions
+         WHERE warning_id=v_verified_id
+           AND incoming_payload #>> '{master,title}'='Scraper replacement title'
+           AND seen_count=2 AND review_status='pending'
+       )
+       OR NOT EXISTS (
+         SELECT 1 FROM public.nav_warning_source_revisions
+         WHERE warning_id=v_verified_id
+           AND incoming_payload #>> '{master,title}'='Second source revision'
+           AND seen_count=1 AND review_status='pending'
+       ) THEN
+      RAISE EXCEPTION 'F10: ignored source revisions were not retained and deduplicated for review';
+    END IF;
 
     IF v_returned_id IS DISTINCT FROM v_verified_id
        OR NOT EXISTS (
