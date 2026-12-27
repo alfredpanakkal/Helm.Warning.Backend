@@ -278,3 +278,11 @@ This is recorded as F-013 in `REVIEW_FINDINGS.md`. It is outside the B4 scope an
 - Frontend type-check/build in run #820: success.
 - B4 PostGIS run #42 on the same head: success.
 - Final docs-only commit after those checks is being verified by CI; no application or SQL changes are included in that docs-only commit.
+
+
+### Final CI after review-document updates
+
+- Unit Tests run #823 on `eed1e555ecfe562fd514f6bbc1247b13db8d21e6`: 1,054 passed, 3 skipped.
+- Frontend type-check and production build in run #823 passed.
+- B4 PostGIS integration run #47 on the same branch head passed.
+- Subsequent commit `c9b16ad` changes only the completion-plan verification record; no application or SQL code changed.
