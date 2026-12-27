@@ -421,7 +421,7 @@ CREATE TEMP TABLE _f10_cancel_batch (
   target_canonical_id text PRIMARY KEY,
   source_canonical_id text NOT NULL,
   previous_basis text NOT NULL
-) ON COMMIT DROP;
+);
 
 INSERT INTO _f10_cancel_batch
 SELECT 'F10 BATCH TARGET '||n,
