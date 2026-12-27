@@ -79,6 +79,24 @@ class TestCancelRefNeverSplitsBlock(unittest.TestCase):
                          [{"number": "100", "year": "26"}])
 
 
+
+class TestShorthandCancellationReferences(unittest.TestCase):
+    def test_universal_parser_extracts_and_separated_siblings(self):
+        from scripts.navarea_universal_parser import _extract_cross_refs
+        cfg = _region_config("ix")
+        refs = _extract_cross_refs(
+            "NAVAREA IX 451/26\\n"
+            "CANCEL NAVAREA IX 444/26 AND 445/26\\n"
+            "CANCEL NAVAREA IX 271/26, 420/26 AND THIS MSG",
+            cfg,
+        )
+        self.assertEqual(refs, [
+            {"number": "444", "year": "26"},
+            {"number": "445", "year": "26"},
+            {"number": "271", "year": "26"},
+            {"number": "420", "year": "26"},
+        ])
+
 class TestRegionIIFixture(unittest.TestCase):
     def test_parse(self):
         parsed = parse_bulletin_text(fixture("navarea_ii_sample.txt"), "ii")
