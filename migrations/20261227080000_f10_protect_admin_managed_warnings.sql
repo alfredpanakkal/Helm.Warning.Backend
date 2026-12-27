@@ -4,6 +4,35 @@
 -- Source lifecycle transitions remain separate status-only writes and are
 -- intentionally not blocked by this upsert guard.
 
+-- Reversal is a new audit event, never deletion of cancellation evidence.
+-- A ledger row is currently effective only while reversed_at IS NULL.
+ALTER TABLE public.nav_warning_cancellations
+    ADD COLUMN IF NOT EXISTS reversed_at timestamptz,
+    ADD COLUMN IF NOT EXISTS reversed_by text,
+    ADD COLUMN IF NOT EXISTS reversal_reason text,
+    ADD COLUMN IF NOT EXISTS reversal_audit_id uuid;
+
+DO $reversal_constraint$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid='public.nav_warning_cancellations'::regclass
+      AND conname='nav_warning_cancellations_reversal_fields_check'
+  ) THEN
+    ALTER TABLE public.nav_warning_cancellations
+      ADD CONSTRAINT nav_warning_cancellations_reversal_fields_check
+      CHECK (
+        (reversed_at IS NULL AND reversed_by IS NULL
+          AND reversal_reason IS NULL AND reversal_audit_id IS NULL)
+        OR
+        (reversed_at IS NOT NULL AND NULLIF(btrim(reversed_by),'') IS NOT NULL
+          AND NULLIF(btrim(reversal_reason),'') IS NOT NULL
+          AND reversal_audit_id IS NOT NULL)
+      );
+  END IF;
+END;
+$reversal_constraint$;
+
 CREATE OR REPLACE FUNCTION public.upsert_nav_warning(p_payload jsonb)
 RETURNS uuid
 LANGUAGE plpgsql
