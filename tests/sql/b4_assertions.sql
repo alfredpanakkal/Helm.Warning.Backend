@@ -49,7 +49,11 @@ BEGIN
     ))
   ));
   IF (SELECT triage_tier FROM public.nav_warnings WHERE id=v_id) <> 'A'
-     OR (SELECT corridor_clearance_nm FROM public.nav_warning_geometries WHERE warning_id=v_id) <> 2.5 THEN
+     OR (SELECT corridor_clearance_nm FROM public.nav_warning_geometries WHERE warning_id=v_id) <> 2.5
+     OR NOT EXISTS (
+       SELECT 1 FROM public.nav_warnings_active_spatial
+       WHERE canonical_id='B4 TEST CORRIDOR 001' AND corridor_clearance_nm=2.5
+     ) THEN
     RAISE EXCEPTION 'B: corridor Tier A or clearance persistence failed';
   END IF;
 
@@ -76,6 +80,11 @@ BEGIN
      OR NOT EXISTS (
        SELECT 1 FROM public.nav_warning_geometries
        WHERE warning_id=v_id AND sweep_radius_nm=12.0
+         AND sweep_start_azimuth=270.0 AND sweep_end_azimuth=20.0
+     )
+     OR NOT EXISTS (
+       SELECT 1 FROM public.nav_warnings_active_spatial
+       WHERE canonical_id='B4 TEST SWEEP 001' AND sweep_radius_nm=12.0
          AND sweep_start_azimuth=270.0 AND sweep_end_azimuth=20.0
      ) THEN
     RAISE EXCEPTION 'C: sweep Tier A or metadata persistence failed';
@@ -250,7 +259,12 @@ BEGIN
     ))
   ));
 
-  IF NOT EXISTS (SELECT 1 FROM public.nav_warnings_review_queue WHERE canonical_id='B4 TEST INCOMPLETE 001')
+  IF NOT EXISTS (
+       SELECT 1 FROM public.nav_warnings_review_queue
+       WHERE canonical_id='B4 TEST INCOMPLETE 001'
+         AND parsing_method='RULE'
+         AND qa_flags @> '["has_incomplete_zone"]'::jsonb
+     )
      OR NOT EXISTS (SELECT 1 FROM public.nav_warnings_review_queue WHERE canonical_id='B4 TEST SUPERSEDED 001')
      OR NOT EXISTS (SELECT 1 FROM public.nav_warnings_active_spatial WHERE canonical_id='B4 TEST POLYGON 001') THEN
     RAISE EXCEPTION 'Active-spatial or Tier-B review-queue publication contract failed';
@@ -296,6 +310,15 @@ BEGIN
   SELECT count(*) INTO v_count FROM public.nav_warnings_active_spatial;
   IF v_count < 1 THEN
     RAISE EXCEPTION 'anon lost access to active Tier-A spatial warnings';
+  END IF;
+  SELECT count(*) INTO v_count
+  FROM public.nav_warning_geometries AS g
+  WHERE NOT EXISTS (
+    SELECT 1 FROM public.nav_warnings AS w
+    WHERE w.id = g.warning_id AND w.status='active' AND w.triage_tier='A'
+  );
+  IF v_count <> 0 THEN
+    RAISE EXCEPTION 'anon can read % non-Tier-A child geometries', v_count;
   END IF;
 END;
 $anon$;
