@@ -370,6 +370,17 @@ BEGIN
   PERFORM public.upsert_nav_warning(v_payload);
   PERFORM public.upsert_nav_warning(v_payload);
 
+  -- A run/generation envelope change alone must deduplicate to the same
+  -- source revision; it is stored in the payload but excluded from the hash.
+  v_payload := v_payload || jsonb_build_object(
+    'run_metadata', jsonb_build_object(
+      'generation_id', 'b4-run-002',
+      'started_at', '2026-12-27T12:00:00Z',
+      'attempt', 2
+    )
+  );
+  PERFORM public.upsert_nav_warning(v_payload);
+
   SELECT count(*) INTO v_count
     FROM public.nav_warning_source_revisions
    WHERE warning_id=v_id;
@@ -378,7 +389,7 @@ BEGIN
        SELECT 1 FROM public.nav_warning_source_revisions
        WHERE warning_id=v_id
          AND incoming_payload #>> '{master,title}'='Ignored source revision'
-         AND seen_count=2 AND review_status='pending'
+         AND seen_count=3 AND review_status='pending'
      )
      OR NOT EXISTS (
        SELECT 1 FROM public.nav_warnings
