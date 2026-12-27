@@ -92,3 +92,13 @@ A fresh-context reviewer/subagent and `/code-review` / `/security-review` comman
 - B4 PostGIS run #35 passed, including A–J lifecycle cases, admin-only review queue, explicit superseded Tier-B visibility, public view contracts, and Realtime publication assertions.
 - F-010, F-011, and F-012 are fixed. No new Critical or Major code defect was found in the manual review.
 - F-001, F-005, F-006, and F-008 remain open as Production/environment rollout gates. F-007 and F-009 remain environment/reviewer limitations.
+
+
+| F-013 | Minor | `public.sources_registry`; `migrations/20261112_rpc_write_security_and_sources_registry.sql:48-75`; live Production RLS catalog | The legacy migration defines a public SELECT policy, but Production currently has RLS enabled, anon/authenticated SELECT grants, and no policies. The table currently contains zero rows, so API reads return no rows. The same legacy migration grants authenticated EXECUTE on `upsert_nav_warning`, while Production currently limits execution to service_role and platform/admin roles. | Documented as a pre-existing source-registry access/provenance discrepancy outside the B4 scope. Do not broaden policy or RPC grants without a separate reviewed decision; no Production changes made. | Open — out of scope for B4; requires a separate explicit Production security-policy decision. |
+
+### Final verification after source-registry review
+
+- Unit Tests run #820 passed 1,054 tests with 3 skipped; frontend checks passed.
+- B4 PostGIS run #42 passed on the same branch head, including the authenticated-admin superseded warning assertion.
+- The source-registry finding is a pre-existing access mismatch, not a defect introduced by PR #146. It is not a Critical or Major B4 regression.
+- No Production policy/grant/DDL changes were made.
