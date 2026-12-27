@@ -99,7 +99,7 @@ BEGIN
 
         -- Preserve the rejected source revision for trusted human review.
         -- MD5 is used only as an idempotency fingerprint, not for security.
-        INSERT INTO public.nav_warning_source_revisions (
+        INSERT INTO public.nav_warning_source_revisions AS existing_revision (
             warning_id, canonical_id, source_id, revision_hash, incoming_payload
         ) VALUES (
             v_id,
@@ -110,7 +110,7 @@ BEGIN
         )
         ON CONFLICT (warning_id, revision_hash) DO UPDATE
            SET last_seen_at = now(),
-               seen_count = public.nav_warning_source_revisions.seen_count + 1;
+               seen_count = existing_revision.seen_count + 1;
 
         RETURN v_id;
     END IF;
