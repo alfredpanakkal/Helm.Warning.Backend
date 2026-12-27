@@ -1,0 +1,208 @@
+-- F10 regression assertions. Run only in the disposable PostGIS database.
+DO $f10$
+DECLARE
+    v_verified_id uuid;
+    v_edited_id uuid;
+    v_superseded_id uuid;
+    v_normal_id uuid;
+    v_geom_id uuid;
+    v_returned_id uuid;
+    v_count integer;
+BEGIN
+    -- Verified warning with a real PostGIS geometry.
+    v_verified_id := public.upsert_nav_warning(jsonb_build_object(
+      'master', jsonb_build_object(
+        'canonical_id','F10 VERIFIED 001','navarea','TEST',
+        'title','Original verified title','area_text','Original verified area',
+        'categories',jsonb_build_array('original'),'severity','high',
+        'status','active','triage_tier','B','data_quality','EXPLICIT',
+        'parsing_method','RULE','qa_flags',jsonb_build_array('verified_by_admin'),
+        'raw_text','Original verified source text','source_id','f10-test'
+      ),
+      'geometries',jsonb_build_array(jsonb_build_object(
+        'zone_label','verified original','feature_type','POINT','buffer_nm',1,
+        'geojson',jsonb_build_object('type','Point','coordinates',jsonb_build_array(10,20))
+      ))
+    ));
+    SELECT geom_id INTO v_geom_id FROM public.nav_warning_geometries
+      WHERE warning_id=v_verified_id;
+
+    -- A later scraper parse tries to replace every protected master field and geometry.
+    v_returned_id := public.upsert_nav_warning(jsonb_build_object(
+      'master', jsonb_build_object(
+        'canonical_id','F10 VERIFIED 001','navarea','TEST',
+        'title','Scraper replacement title','area_text','Scraper replacement area',
+        'categories',jsonb_build_array('replacement'),'severity','moderate',
+        'status','active','triage_tier','C','data_quality','AMBIGUOUS',
+        'parsing_method','AI','qa_flags','[]'::jsonb,
+        'raw_text','Replacement source text','source_id','f10-test'
+      ),
+      'geometries',jsonb_build_array(jsonb_build_object(
+        'zone_label','replacement geometry','feature_type','POINT','buffer_nm',99,
+        'geojson',jsonb_build_object('type','Point','coordinates',jsonb_build_array(30,40))
+      ))
+    ));
+
+    IF v_returned_id IS DISTINCT FROM v_verified_id
+       OR NOT EXISTS (
+         SELECT 1 FROM public.nav_warnings
+         WHERE id=v_verified_id
+           AND title='Original verified title'
+           AND area_text='Original verified area'
+           AND categories=ARRAY['original']::text[]
+           AND severity='high'
+           AND status='active'
+           AND triage_tier='B'
+           AND qa_flags @> '["verified_by_admin"]'::jsonb
+           AND raw_text='Original verified source text'
+       )
+       OR NOT EXISTS (
+         SELECT 1 FROM public.nav_warning_geometries
+         WHERE warning_id=v_verified_id AND geom_id=v_geom_id
+           AND buffer_nm=1
+           AND ST_Equals(geom_postgis::geometry,ST_SetSRID(ST_MakePoint(10,20),4326))
+       )
+       OR (SELECT count(*) FROM public.nav_warning_geometries
+           WHERE warning_id=v_verified_id) <> 1 THEN
+      RAISE EXCEPTION 'F10: scraper upsert overwrote a verified warning or its geometry';
+    END IF;
+
+    -- The source CANCEL path is a deliberate status-only lifecycle update.
+    -- It must still cancel the verified warning without erasing operator data.
+    UPDATE public.nav_warnings
+       SET status='cancelled',
+           status_basis='cancelled_by_cross_reference',
+           status_changed_at=now()
+     WHERE id=v_verified_id AND status='active';
+
+    IF NOT EXISTS (
+      SELECT 1 FROM public.nav_warnings
+      WHERE id=v_verified_id
+        AND status='cancelled'
+        AND status_basis='cancelled_by_cross_reference'
+        AND qa_flags @> '["verified_by_admin"]'::jsonb
+        AND title='Original verified title'
+    ) OR NOT EXISTS (
+      SELECT 1 FROM public.nav_warning_geometries
+      WHERE warning_id=v_verified_id AND geom_id=v_geom_id
+    ) THEN
+      RAISE EXCEPTION 'F10: source cancellation of a verified warning was blocked or damaged its data';
+    END IF;
+
+    -- Admin-edited records are frozen too.
+    v_edited_id := public.upsert_nav_warning(jsonb_build_object(
+      'master', jsonb_build_object(
+        'canonical_id','F10 EDITED 001','navarea','TEST',
+        'title','Original edited title','status','active','triage_tier','B',
+        'data_quality','EXPLICIT','parsing_method','RULE',
+        'qa_flags',jsonb_build_array('edited_by_admin'),
+        'raw_text','Original edited text','source_id','f10-test'
+      ),
+      'geometries',jsonb_build_array(jsonb_build_object(
+        'zone_label','edited original','feature_type','POINT',
+        'geojson',jsonb_build_object('type','Point','coordinates',jsonb_build_array(11,21))
+      ))
+    ));
+    SELECT geom_id INTO v_geom_id FROM public.nav_warning_geometries
+      WHERE warning_id=v_edited_id;
+    PERFORM public.upsert_nav_warning(jsonb_build_object(
+      'master', jsonb_build_object(
+        'canonical_id','F10 EDITED 001','navarea','TEST',
+        'title','Scraper changed edited title','status','active','triage_tier','C',
+        'data_quality','AMBIGUOUS','parsing_method','AI','qa_flags','[]'::jsonb,
+        'raw_text','Scraper changed edited text','source_id','f10-test'
+      ),
+      'geometries',jsonb_build_array(jsonb_build_object(
+        'zone_label','edited replacement','feature_type','POINT',
+        'geojson',jsonb_build_object('type','Point','coordinates',jsonb_build_array(31,41))
+      ))
+    ));
+    IF NOT EXISTS (
+      SELECT 1 FROM public.nav_warnings
+      WHERE id=v_edited_id AND title='Original edited title'
+        AND qa_flags @> '["edited_by_admin"]'::jsonb
+    ) OR NOT EXISTS (
+      SELECT 1 FROM public.nav_warning_geometries
+      WHERE warning_id=v_edited_id AND geom_id=v_geom_id
+    ) THEN
+      RAISE EXCEPTION 'F10: scraper upsert overwrote an admin-edited warning';
+    END IF;
+
+    -- Superseded rows cannot be reactivated by a later source parse.
+    v_superseded_id := public.upsert_nav_warning(jsonb_build_object(
+      'master', jsonb_build_object(
+        'canonical_id','F10 SUPERSEDED 001','navarea','TEST',
+        'title','Original superseded title','status','superseded','triage_tier','B',
+        'data_quality','EXPLICIT','parsing_method','RULE','qa_flags','[]'::jsonb,
+        'raw_text','Original superseded text','source_id','f10-test'
+      ),
+      'geometries',jsonb_build_array(jsonb_build_object(
+        'zone_label','superseded original','feature_type','POINT',
+        'geojson',jsonb_build_object('type','Point','coordinates',jsonb_build_array(12,22))
+      ))
+    ));
+    SELECT geom_id INTO v_geom_id FROM public.nav_warning_geometries
+      WHERE warning_id=v_superseded_id;
+    PERFORM public.upsert_nav_warning(jsonb_build_object(
+      'master', jsonb_build_object(
+        'canonical_id','F10 SUPERSEDED 001','navarea','TEST',
+        'title','Attempted reactivation','status','active','triage_tier','B',
+        'data_quality','EXPLICIT','parsing_method','RULE','qa_flags','[]'::jsonb,
+        'raw_text','Replacement superseded text','source_id','f10-test'
+      ),
+      'geometries',jsonb_build_array(jsonb_build_object(
+        'zone_label','replacement','feature_type','POINT',
+        'geojson',jsonb_build_object('type','Point','coordinates',jsonb_build_array(32,42))
+      ))
+    ));
+    IF NOT EXISTS (
+      SELECT 1 FROM public.nav_warnings
+      WHERE id=v_superseded_id AND status='superseded'
+        AND title='Original superseded title'
+    ) OR NOT EXISTS (
+      SELECT 1 FROM public.nav_warning_geometries
+      WHERE warning_id=v_superseded_id AND geom_id=v_geom_id
+    ) THEN
+      RAISE EXCEPTION 'F10: superseded warning was reactivated or its geometry replaced';
+    END IF;
+
+    -- Ordinary warnings remain updatable.
+    v_normal_id := public.upsert_nav_warning(jsonb_build_object(
+      'master', jsonb_build_object(
+        'canonical_id','F10 ORDINARY 001','navarea','TEST',
+        'title','Original ordinary title','status','active','triage_tier','B',
+        'data_quality','EXPLICIT','parsing_method','RULE','qa_flags','[]'::jsonb,
+        'raw_text','Original ordinary text','source_id','f10-test'
+      ),
+      'geometries',jsonb_build_array(jsonb_build_object(
+        'zone_label','ordinary original','feature_type','POINT',
+        'geojson',jsonb_build_object('type','Point','coordinates',jsonb_build_array(13,23))
+      ))
+    ));
+    v_returned_id := public.upsert_nav_warning(jsonb_build_object(
+      'master', jsonb_build_object(
+        'canonical_id','F10 ORDINARY 001','navarea','TEST',
+        'title','Updated ordinary title','status','active','triage_tier','B',
+        'data_quality','EXPLICIT','parsing_method','RULE','qa_flags','[]'::jsonb,
+        'raw_text','Updated ordinary text','source_id','f10-test'
+      ),
+      'geometries',jsonb_build_array(jsonb_build_object(
+        'zone_label','ordinary updated','feature_type','POINT',
+        'geojson',jsonb_build_object('type','Point','coordinates',jsonb_build_array(33,43))
+      ))
+    ));
+    IF v_returned_id IS DISTINCT FROM v_normal_id
+       OR NOT EXISTS (
+         SELECT 1 FROM public.nav_warnings
+         WHERE id=v_normal_id AND title='Updated ordinary title'
+       )
+       OR NOT EXISTS (
+         SELECT 1 FROM public.nav_warning_geometries
+         WHERE warning_id=v_normal_id AND zone_label='ordinary updated'
+       ) THEN
+      RAISE EXCEPTION 'F10: ordinary warning upsert stopped updating';
+    END IF;
+END;
+$f10$;
+
+SELECT 'F10 PostGIS assertions passed' AS result;
