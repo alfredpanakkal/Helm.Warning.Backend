@@ -142,6 +142,32 @@ class TestCrossRefs(unittest.TestCase):
         self.assertEqual([(r["number"], r["year"]) for r in cancels],
                          [("559", "25"), ("032", "26")])
 
+
+    def test_iv_and_xii_shorthand_and_comma_lists(self):
+        from shared.nga_memo_text import NgaMemoPreprocessor
+        iv = NgaMemoPreprocessor("IV")
+        iv_block = {
+            "warning_id": "NAVAREA IV 1157/26",
+            "year": "26",
+            "header_refs": [],
+            "raw_text": "NAVAREA IV 1157/26\\nCANCEL NAVAREA IV 1125/26 AND 1127/26",
+        }
+        iv_refs = [r for r in iv.extract_cross_refs(iv_block)
+                   if r["kind"] == "cancellation"]
+        self.assertEqual([(r["number"], r["year"]) for r in iv_refs],
+                         [("1125", "26"), ("1127", "26")])
+
+        xii_block = {
+            "warning_id": "NAVAREA XII 901/26",
+            "year": "26",
+            "header_refs": [],
+            "raw_text": "NAVAREA XII 901/26\\nCANCEL NAVAREA XII 883/26, 899/26",
+        }
+        xii_refs = [r for r in extract_cross_refs(xii_block)
+                    if r["kind"] == "cancellation"]
+        self.assertEqual([(r["number"], r["year"]) for r in xii_refs],
+                         [("883", "26"), ("899", "26")])
+
     def test_non_numeric_header_tokens_ignored(self):
         refs = extract_cross_refs(self.blocks["NAVAREA XII 88/26"])
         self.assertEqual(refs, [])  # "(GEN)" is a category code, not a warning ref
