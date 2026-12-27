@@ -7,7 +7,7 @@
 # Helm.Warning.Backend — NAVAREA Maritime Safety Information Pipeline
 
 [![License: PolyForm Noncommercial](https://img.shields.io/badge/License-PolyForm%20Noncommercial-blue.svg)](LICENSE)
-[![Tests: 960 Passed, 3 Skipped](https://img.shields.io/badge/Tests-960_passed%2C_3_skipped-brightgreen.svg)](#-running-tests)
+[![Tests: 1054 Passed, 3 Skipped](https://img.shields.io/badge/Tests-1054_passed%2C_3_skipped-brightgreen.svg)](#-running-tests)
 [![Python: 3.11+](https://img.shields.io/badge/Python-3.11+-3776AB.svg?logo=python&logoColor=white)](https://www.python.org/)
 [![Database: PostGIS 3.x](https://img.shields.io/badge/Database-PostGIS_3.x-336791.svg?logo=postgresql&logoColor=white)](https://postgis.net/)
 [![Architecture: Master--Child RPC](https://img.shields.io/badge/Architecture-Master--Child_RPC-orange.svg)](#-data-safety-and-synchronization)
