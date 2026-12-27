@@ -42,11 +42,16 @@ supabase migration list --remote=ocqpfbkuiomzhbxxvemi
 psql "$PRODUCTION_DB_URL" -X -v ON_ERROR_STOP=1 \
   -f migrations/20261227080000_f10_protect_admin_managed_warnings.sql
 
-# 3. Record only F10 as applied. This does not execute SQL.
+# 3. Stage only this migration for the CLI history-repair command.
+mkdir -p supabase/migrations
+cp migrations/20261227080000_f10_protect_admin_managed_warnings.sql \
+  supabase/migrations/20261227080000_f10_protect_admin_managed_warnings.sql
+
+# 4. Record only F10 as applied. This does not execute SQL.
 supabase migration repair 20261227080000 --status applied \
   --remote=ocqpfbkuiomzhbxxvemi
 
-# 4. Confirm the exact F10 version is recorded.
+# 5. Confirm the exact F10 version is recorded.
 supabase migration list --remote=ocqpfbkuiomzhbxxvemi
 ```
 
