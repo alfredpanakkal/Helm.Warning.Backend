@@ -299,4 +299,117 @@ BEGIN
 END;
 $f10$;
 
+
+-- Reversal restores the exact prior status basis and marks (does not delete)
+-- the cancellation ledger row. Consumers must treat reversed_at IS NOT NULL
+-- as a reversed/inactive ledger event.
+DO $reversal$
+DECLARE
+  v_target uuid;
+  v_source uuid;
+  v_cancel_id uuid;
+  v_cancel_audit uuid;
+  v_reverse_audit uuid;
+BEGIN
+  v_target := public.upsert_nav_warning(jsonb_build_object(
+    'master',jsonb_build_object(
+      'canonical_id','F10 REVERSAL TARGET','navarea','TEST',
+      'title','Reversal target','status','active','triage_tier','C',
+      'data_quality','EXPLICIT','parsing_method','RULE','qa_flags','[]'::jsonb,
+      'raw_text','Target source','source_id','f10-test'
+    ),'geometries','[]'::jsonb
+  ));
+  v_source := public.upsert_nav_warning(jsonb_build_object(
+    'master',jsonb_build_object(
+      'canonical_id','F10 REVERSAL SOURCE','navarea','TEST',
+      'title','Reversal source','status','active','triage_tier','C',
+      'data_quality','EXPLICIT','parsing_method','RULE','qa_flags','[]'::jsonb,
+      'raw_text','CANCEL NAVAREA TEST 001/26','source_id','f10-test'
+    ),'geometries','[]'::jsonb
+  ));
+  UPDATE public.nav_warnings
+     SET status_basis='pre-existing_manual_basis'
+   WHERE id=v_target;
+
+  INSERT INTO public.nav_warning_cancellations
+    (cancelling_warning_id,target_canonical_id,target_warning_id,
+     cancellation_type,paragraph_ref)
+  VALUES (v_source,'F10 REVERSAL TARGET',v_target,'EXPLICIT_NOTICE','2')
+  RETURNING id INTO v_cancel_id;
+
+  INSERT INTO public.nav_warning_audits
+    (warning_id,operator_id,previous_tier,new_tier,action,reason,signature_hash,diff_patch)
+  SELECT v_target,'f10-test-reviewer',triage_tier,triage_tier,'CANCEL',
+    'Disposable reversal test',md5(v_target::text||v_cancel_id::text),
+    jsonb_build_object(
+      'batch_id','F10_REVERSAL_TEST',
+      'cancellation_id',v_cancel_id,
+      'previous_status',status,
+      'previous_status_basis',status_basis,
+      'applied_status','cancelled',
+      'applied_status_basis','cancelled_by_cross_reference'
+    )
+  FROM public.nav_warnings WHERE id=v_target
+  RETURNING audit_id INTO v_cancel_audit;
+
+  UPDATE public.nav_warnings
+     SET status='cancelled',status_basis='cancelled_by_cross_reference',
+         status_changed_at=now()
+   WHERE id=v_target AND status='active';
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Reversal test: cancellation transition failed';
+  END IF;
+
+  -- Reverse only if the row still has this batch's exact applied state.
+  INSERT INTO public.nav_warning_audits
+    (warning_id,operator_id,previous_tier,new_tier,action,reason,signature_hash,diff_patch)
+  SELECT v_target,'f10-test-reviewer',triage_tier,triage_tier,'REVERSE_CANCEL',
+    'Disposable reversal test',md5(v_target::text||v_cancel_audit::text||'reverse'),
+    jsonb_build_object('batch_id','F10_REVERSAL_TEST',
+      'reversed_cancellation_id',v_cancel_id,
+      'restored_status',diff_patch->>'previous_status',
+      'restored_status_basis',diff_patch->>'previous_status_basis')
+  FROM public.nav_warning_audits
+  WHERE audit_id=v_cancel_audit
+  RETURNING audit_id INTO v_reverse_audit;
+
+  UPDATE public.nav_warnings w
+     SET status=a.diff_patch->>'previous_status',
+         status_basis=a.diff_patch->>'previous_status_basis',
+         status_changed_at=now(),updated_at=now()
+    FROM public.nav_warning_audits a
+   WHERE a.audit_id=v_cancel_audit
+     AND w.id=a.warning_id
+     AND w.status=a.diff_patch->>'applied_status'
+     AND w.status_basis=a.diff_patch->>'applied_status_basis';
+
+  IF NOT FOUND OR NOT EXISTS (
+    SELECT 1 FROM public.nav_warnings
+    WHERE id=v_target AND status='active'
+      AND status_basis='pre-existing_manual_basis'
+  ) THEN
+    RAISE EXCEPTION 'Reversal test: previous status/basis not restored exactly';
+  END IF;
+
+  UPDATE public.nav_warning_cancellations
+     SET reversed_at=now(),reversed_by='f10-test-reviewer',
+         reversal_reason='Test reversal',
+         reversal_audit_id=v_reverse_audit
+   WHERE id=v_cancel_id AND reversed_at IS NULL;
+
+  IF NOT FOUND OR NOT EXISTS (
+    SELECT 1 FROM public.nav_warning_cancellations
+    WHERE id=v_cancel_id AND reversed_at IS NOT NULL
+      AND reversed_by='f10-test-reviewer'
+      AND reversal_audit_id=v_reverse_audit
+  ) OR EXISTS (
+    SELECT 1 FROM public.nav_warning_cancellations
+    WHERE id=v_cancel_id AND reversed_at IS NULL
+  ) THEN
+    RAISE EXCEPTION 'Reversal test: cancellation ledger row was not marked reversed';
+  END IF;
+END;
+$reversal$;
+
 SELECT 'F10 PostGIS assertions passed' AS result;
