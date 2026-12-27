@@ -94,6 +94,12 @@ CREATE TABLE public.nav_warning_geometries (
 CREATE INDEX nav_warning_geometries_warning_id_idx
   ON public.nav_warning_geometries(warning_id);
 
+-- Preserve the existing manual-ingest publication member while adding the
+-- warning/geometry tables in the additive Realtime migration.
+CREATE TABLE public.manual_ingest_queue (id uuid PRIMARY KEY DEFAULT gen_random_uuid());
+CREATE PUBLICATION supabase_realtime;
+ALTER PUBLICATION supabase_realtime ADD TABLE public.manual_ingest_queue;
+
 ALTER TABLE public.nav_warnings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.nav_warning_geometries ENABLE ROW LEVEL SECURITY;
 
