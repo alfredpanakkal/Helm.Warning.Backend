@@ -413,4 +413,162 @@ BEGIN
 END;
 $reversal$;
 
+
+-- Apply/reverse a 23-row batch on the Production-shaped disposable schema.
+-- This exercises the actual constraints, FKs, upsert function, and ledger
+-- reversal columns. The database is synthetic and disposable.
+CREATE TEMP TABLE _f10_cancel_batch (
+  target_canonical_id text PRIMARY KEY,
+  source_canonical_id text NOT NULL,
+  previous_basis text NOT NULL
+) ON COMMIT DROP;
+
+INSERT INTO _f10_cancel_batch
+SELECT 'F10 BATCH TARGET '||n,
+       'F10 BATCH SOURCE '||n,
+       'previous_basis_'||n
+FROM generate_series(1,23) AS n;
+
+INSERT INTO public.nav_warnings
+  (canonical_id,navarea,source_id,title,raw_text,status,status_basis)
+SELECT target_canonical_id,'TEST','f10-batch-test','Batch target','Synthetic target','active',previous_basis
+FROM _f10_cancel_batch
+UNION ALL
+SELECT source_canonical_id,'TEST','f10-batch-test','Batch source',
+       'CANCEL '||target_canonical_id,'active',NULL
+FROM _f10_cancel_batch;
+
+DO $batch_apply_reverse$
+DECLARE
+  v_reviewer text;
+  v_placeholder_rejected boolean := false;
+  v_count integer;
+BEGIN
+  PERFORM set_config('app.navarea_cancel_reviewer_id','REPLACE_WITH_REAL_REVIEWER_ID',true);
+  v_reviewer := NULLIF(btrim(current_setting('app.navarea_cancel_reviewer_id',true)),'');
+  IF v_reviewer IS NULL
+     OR upper(v_reviewer) IN ('REPLACE_WITH_REAL_REVIEWER_ID','TODO','UNKNOWN','PLACEHOLDER')
+     OR v_reviewer !~ '^[A-Za-z0-9._@:-]{3,128}
+ THEN
+    v_placeholder_rejected := true;
+  END IF;
+  IF NOT v_placeholder_rejected THEN
+    RAISE EXCEPTION 'Cancellation batch accepted a placeholder reviewer ID';
+  END IF;
+
+  PERFORM set_config('app.navarea_cancel_reviewer_id','f10-test-reviewer',true);
+  v_reviewer := current_setting('app.navarea_cancel_reviewer_id',true);
+
+  WITH ins AS (
+    INSERT INTO public.nav_warning_cancellations
+      (cancelling_warning_id,target_canonical_id,target_warning_id,
+       cancellation_type,paragraph_ref)
+    SELECT s.id,t.canonical_id,t.id,'EXPLICIT_NOTICE','2'
+    FROM _f10_cancel_batch m
+    JOIN public.nav_warnings t ON t.canonical_id=m.target_canonical_id
+    JOIN public.nav_warnings s ON s.canonical_id=m.source_canonical_id
+    RETURNING id,target_warning_id,target_canonical_id
+  )
+  INSERT INTO public.nav_warning_audits
+    (warning_id,operator_id,previous_tier,new_tier,action,reason,signature_hash,diff_patch)
+  SELECT t.id,v_reviewer,t.triage_tier,t.triage_tier,'CANCEL',
+    '23-row disposable batch test',md5(t.id::text||ins.id::text),
+    jsonb_build_object(
+      'batch_id','F10_23_ROW_TEST',
+      'cancellation_id',ins.id,
+      'previous_status',t.status,
+      'previous_status_basis',t.status_basis,
+      'applied_status','cancelled',
+      'applied_status_basis','cancelled_by_cross_reference',
+      'source_canonical_id',s.canonical_id,
+      'source_hash',md5(s.raw_text)
+    )
+  FROM ins
+  JOIN public.nav_warnings t ON t.id=ins.target_warning_id
+  JOIN _f10_cancel_batch m ON m.target_canonical_id=ins.target_canonical_id
+  JOIN public.nav_warnings s ON s.canonical_id=m.source_canonical_id;
+
+  UPDATE public.nav_warnings t
+     SET status='cancelled',status_basis='cancelled_by_cross_reference',
+         status_changed_at=now(),updated_at=now()
+    FROM _f10_cancel_batch m
+   WHERE t.canonical_id=m.target_canonical_id AND t.status='active';
+  GET DIAGNOSTICS v_count=ROW_COUNT;
+  IF v_count<>23 THEN
+    RAISE EXCEPTION '23-row apply expected 23 status changes, got %',v_count;
+  END IF;
+
+  SELECT count(*) INTO v_count
+  FROM public.nav_warning_cancellations nc
+  JOIN _f10_cancel_batch m ON m.target_canonical_id=nc.target_canonical_id
+  WHERE nc.reversed_at IS NULL;
+  IF v_count<>23 THEN
+    RAISE EXCEPTION '23-row apply expected 23 effective ledger rows, got %',v_count;
+  END IF;
+
+  -- Restore the exact previous status AND status_basis from each apply audit.
+  UPDATE public.nav_warnings t
+     SET status=a.diff_patch->>'previous_status',
+         status_basis=a.diff_patch->>'previous_status_basis',
+         status_changed_at=now(),updated_at=now()
+    FROM public.nav_warning_audits a
+   WHERE a.warning_id=t.id
+     AND a.action='CANCEL'
+     AND a.diff_patch->>'batch_id'='F10_23_ROW_TEST'
+     AND t.status=a.diff_patch->>'applied_status'
+     AND t.status_basis=a.diff_patch->>'applied_status_basis';
+  GET DIAGNOSTICS v_count=ROW_COUNT;
+  IF v_count<>23 THEN
+    RAISE EXCEPTION '23-row reversal expected 23 status restorations, got %',v_count;
+  END IF;
+
+  -- Append reversal audit events and link each event to its original ledger row.
+  WITH rev AS (
+    INSERT INTO public.nav_warning_audits
+      (warning_id,operator_id,previous_tier,new_tier,action,reason,signature_hash,diff_patch)
+    SELECT t.id,v_reviewer,t.triage_tier,t.triage_tier,'REVERSE_CANCEL',
+      '23-row disposable batch reversal',md5(t.id::text||a.audit_id::text||'reverse'),
+      jsonb_build_object(
+        'batch_id','F10_23_ROW_TEST',
+        'reversed_cancellation_id',a.diff_patch->'cancellation_id',
+        'restored_status',t.status,
+        'restored_status_basis',t.status_basis
+      )
+    FROM public.nav_warning_audits a
+    JOIN public.nav_warnings t ON t.id=a.warning_id
+    WHERE a.action='CANCEL'
+      AND a.diff_patch->>'batch_id'='F10_23_ROW_TEST'
+    RETURNING audit_id,(diff_patch->>'reversed_cancellation_id')::uuid AS cancellation_id
+  )
+  UPDATE public.nav_warning_cancellations nc
+     SET reversed_at=now(),reversed_by=v_reviewer,
+         reversal_reason='23-row disposable batch reversal',
+         reversal_audit_id=rev.audit_id
+    FROM rev
+   WHERE nc.id=rev.cancellation_id AND nc.reversed_at IS NULL;
+  GET DIAGNOSTICS v_count=ROW_COUNT;
+  IF v_count<>23 THEN
+    RAISE EXCEPTION '23-row reversal expected 23 ledger markers, got %',v_count;
+  END IF;
+
+  SELECT count(*) INTO v_count
+  FROM public.nav_warnings t
+  JOIN _f10_cancel_batch m ON m.target_canonical_id=t.canonical_id
+  WHERE t.status='active' AND t.status_basis=m.previous_basis;
+  IF v_count<>23 THEN
+    RAISE EXCEPTION '23-row reversal failed to restore exact previous status_basis: %',v_count;
+  END IF;
+
+  SELECT count(*) INTO v_count
+  FROM public.nav_warning_cancellations nc
+  JOIN _f10_cancel_batch m ON m.target_canonical_id=nc.target_canonical_id
+  WHERE nc.reversed_at IS NOT NULL
+    AND nc.reversed_by=v_reviewer
+    AND nc.reversal_audit_id IS NOT NULL;
+  IF v_count<>23 THEN
+    RAISE EXCEPTION '23-row reversal expected 23 marked ledger rows, got %',v_count;
+  END IF;
+END;
+$batch_apply_reverse$;
+
 SELECT 'F10 PostGIS assertions passed' AS result;
