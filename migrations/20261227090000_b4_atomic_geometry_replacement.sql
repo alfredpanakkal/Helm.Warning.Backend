@@ -80,7 +80,7 @@ BEGIN
     WHERE NOT (
         COALESCE(current_warning.qa_flags, '[]'::jsonb)
             ?| ARRAY['edited_by_admin', 'verified_by_admin']
-        OR current_warning.status = 'superseded'
+        OR current_warning.status IN ('cancelled', 'expired', 'superseded')
     )
     RETURNING id INTO v_id;
 
