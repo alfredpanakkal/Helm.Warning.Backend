@@ -303,6 +303,13 @@ BEGIN
     ))
   ));
 
+  IF NOT EXISTS (
+    SELECT 1 FROM public.nav_warnings_review_queue
+    WHERE canonical_id='B4 TEST SUPERSEDED 001' AND status='superseded'
+  ) THEN
+    RAISE EXCEPTION 'Superseded Tier-B warning is missing from the operator review queue';
+  END IF;
+
   IF NOT EXISTS (SELECT 1 FROM public.nav_warnings_active_spatial WHERE canonical_id='B4 TEST POLYGON 001') THEN
     RAISE EXCEPTION 'Active-spatial publication contract failed';
   END IF;
