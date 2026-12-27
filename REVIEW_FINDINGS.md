@@ -102,3 +102,11 @@ A fresh-context reviewer/subagent and `/code-review` / `/security-review` comman
 - B4 PostGIS run #42 passed on the same branch head, including the authenticated-admin superseded warning assertion.
 - The source-registry finding is a pre-existing access mismatch, not a defect introduced by PR #146. It is not a Critical or Major B4 regression.
 - No Production policy/grant/DDL changes were made.
+
+
+### Latest CI evidence
+
+- Unit Tests run #823: 1,054 passed, 3 skipped.
+- Frontend type-check and production build in run #823: passed.
+- B4 PostGIS run #47: passed.
+- These checks ran on commit `eed1e555ecfe562fd514f6bbc1247b13db8d21e6`; subsequent commits only update review/progress documentation.
