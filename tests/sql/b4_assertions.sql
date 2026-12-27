@@ -125,8 +125,8 @@ BEGIN
   v_id := public.upsert_nav_warning(jsonb_build_object(
     'master', jsonb_build_object(
       'canonical_id','B4 TEST NO GEOMETRY 001','navarea','TEST',
-      'title','no geometry','status','active','triage_tier','A',
-      'data_quality','EXPLICIT','parsing_method','RULE','qa_flags','[]'::jsonb,
+      'title','no geometry','status','active','triage_tier','B',
+      'data_quality','AMBIGUOUS','parsing_method','RULE','qa_flags',jsonb_build_array('has_incomplete_zone'),
       'severity','moderate'
     ),
     'geometries',jsonb_build_array()
