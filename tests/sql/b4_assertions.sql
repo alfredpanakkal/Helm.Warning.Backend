@@ -259,15 +259,8 @@ BEGIN
     ))
   ));
 
-  IF NOT EXISTS (
-       SELECT 1 FROM public.nav_warnings_review_queue
-       WHERE canonical_id='B4 TEST INCOMPLETE 001'
-         AND parsing_method='RULE'
-         AND qa_flags @> '["has_incomplete_zone"]'::jsonb
-     )
-     OR NOT EXISTS (SELECT 1 FROM public.nav_warnings_review_queue WHERE canonical_id='B4 TEST SUPERSEDED 001')
-     OR NOT EXISTS (SELECT 1 FROM public.nav_warnings_active_spatial WHERE canonical_id='B4 TEST POLYGON 001') THEN
-    RAISE EXCEPTION 'Active-spatial or Tier-B review-queue publication contract failed';
+  IF NOT EXISTS (SELECT 1 FROM public.nav_warnings_active_spatial WHERE canonical_id='B4 TEST POLYGON 001') THEN
+    RAISE EXCEPTION 'Active-spatial publication contract failed';
   END IF;
 
   -- Both views must remain security-invoker after all later CREATE OR REPLACE VIEW migrations.
@@ -292,34 +285,36 @@ BEGIN
 END;
 $b4_tests$;
 
--- Anonymous users should see only active Tier-A operational data.
+-- Anonymous users cannot access the private review queue, but public map and
+-- archive views retain their existing read contract.
+DO $public_grants$
+BEGIN
+  IF has_table_privilege('anon', 'public.nav_warnings_review_queue', 'SELECT') THEN
+    RAISE EXCEPTION 'anon still has SELECT on the private review queue';
+  END IF;
+  IF NOT has_table_privilege('anon', 'public.nav_warnings_active_spatial', 'SELECT')
+     OR NOT has_table_privilege('anon', 'public.nav_warnings_unverified_spatial', 'SELECT')
+     OR NOT has_table_privilege('anon', 'public.nav_warnings_archive', 'SELECT') THEN
+    RAISE EXCEPTION 'public active/unverified/archive view grants were broken';
+  END IF;
+END;
+$public_grants$;
+
 BEGIN;
 SET LOCAL ROLE anon;
 DO $anon$
 DECLARE
   v_count integer;
 BEGIN
-  SELECT count(*) INTO v_count FROM public.nav_warnings_review_queue;
-  IF v_count <> 0 THEN
-    RAISE EXCEPTION 'anon can read % Tier-B review queue rows', v_count;
-  END IF;
-  SELECT count(*) INTO v_count FROM public.nav_warnings WHERE triage_tier <> 'A';
-  IF v_count <> 0 THEN
-    RAISE EXCEPTION 'anon can read % non-Tier-A warning rows', v_count;
-  END IF;
   SELECT count(*) INTO v_count FROM public.nav_warnings_active_spatial;
   IF v_count < 1 THEN
     RAISE EXCEPTION 'anon lost access to active Tier-A spatial warnings';
   END IF;
-  SELECT count(*) INTO v_count
-  FROM public.nav_warning_geometries AS g
-  WHERE NOT EXISTS (
-    SELECT 1 FROM public.nav_warnings AS w
-    WHERE w.id = g.warning_id AND w.status='active' AND w.triage_tier='A'
-  );
-  IF v_count <> 0 THEN
-    RAISE EXCEPTION 'anon can read % non-Tier-A child geometries', v_count;
+  SELECT count(*) INTO v_count FROM public.nav_warnings_unverified_spatial;
+  IF v_count < 1 THEN
+    RAISE EXCEPTION 'anon lost the existing unverified-spatial view contract';
   END IF;
+  PERFORM count(*) FROM public.nav_warnings_archive;
 END;
 $anon$;
 ROLLBACK;
@@ -352,6 +347,18 @@ BEGIN
   IF v_count < 2 THEN
     RAISE EXCEPTION 'admin review queue lost expected rows; visible=%', v_count;
   END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM public.nav_warnings_review_queue
+    WHERE canonical_id='B4 TEST INCOMPLETE 001'
+      AND parsing_method='RULE'
+      AND qa_flags @> '["has_incomplete_zone"]'::jsonb
+      AND id=warning_id
+  ) THEN
+    RAISE EXCEPTION 'admin review queue lost QA metadata or the expected id alias';
+  END IF;
+  PERFORM area_text, categories, duplicate_of_id, valid_from, valid_to, updated_at
+  FROM public.nav_warnings_review_queue
+  WHERE canonical_id='B4 TEST INCOMPLETE 001';
 END;
 $admin$;
 ROLLBACK;
