@@ -437,16 +437,13 @@ class TestSupabaseParsingAudit(unittest.TestCase):
 
     # 6. Gemini returns malformed JSON - fails safely without crashing
     @patch.dict(os.environ, {"GEMINI_API_KEY": "fake-key"})
-    @patch("urllib.request.urlopen")
-    def test_gemini_malformed_json_fails_safely(self, mock_urlopen):
-        mock_resp = MagicMock()
-        mock_resp.read.return_value = json.dumps({
-            "candidates": [{
-                "content": {"parts": [{"text": "THIS IS NOT JSON AT ALL"}]}
-            }]
-        }).encode("utf-8")
-        mock_resp.__enter__.return_value = mock_resp
-        mock_urlopen.return_value = mock_resp
+    @patch("google.genai.Client")
+    def test_gemini_malformed_json_fails_safely(self, mock_client):
+        # The installed SDK is the primary transport; mock it directly so
+        # this test never sends a request using the deliberately fake key.
+        mock_client.return_value.models.generate_content.return_value.text = (
+            "THIS IS NOT JSON AT ALL"
+        )
 
         proposals = assess_warning_with_gemini(
             self.sample_active_warning,
@@ -460,7 +457,12 @@ class TestSupabaseParsingAudit(unittest.TestCase):
     # never a silent empty-proposal success.
     @patch.dict(os.environ, {"GEMINI_API_KEY": "fake-key"})
     @patch("urllib.request.urlopen", side_effect=RuntimeError("503 Service Unavailable"))
-    def test_gemini_unavailable_fails_safely(self, mock_urlopen):
+    @patch("google.genai.Client")
+    def test_gemini_unavailable_fails_safely(self, mock_client, mock_urlopen):
+        # Only a simulated SDK 5xx should reach the mocked REST fallback.
+        mock_client.return_value.models.generate_content.side_effect = (
+            RuntimeError("503 Service Unavailable")
+        )
         with self.assertRaises(GeminiUnavailable):
             assess_warning_with_gemini(
                 self.sample_active_warning,
@@ -495,8 +497,8 @@ class TestSupabaseParsingAudit(unittest.TestCase):
 
     # 9. Proposal mode: proposal stored, warning UNCHANGED
     @patch.dict(os.environ, {"GEMINI_API_KEY": "fake-key"})
-    @patch("urllib.request.urlopen")
-    def test_proposal_mode_creates_pending_proposal_without_modifying_warning(self, mock_urlopen):
+    @patch("google.genai.Client")
+    def test_proposal_mode_creates_pending_proposal_without_modifying_warning(self, mock_client):
         raw_snippet = "GULF OF MEXICO"
         llm_output = json.dumps([{
             "canonical_id": self.sample_active_warning["canonical_id"],
@@ -509,14 +511,7 @@ class TestSupabaseParsingAudit(unittest.TestCase):
             "requires_review": True
         }])
 
-        mock_resp = MagicMock()
-        mock_resp.read.return_value = json.dumps({
-            "candidates": [{
-                "content": {"parts": [{"text": llm_output}]}
-            }]
-        }).encode("utf-8")
-        mock_resp.__enter__.return_value = mock_resp
-        mock_urlopen.return_value = mock_resp
+        mock_client.return_value.models.generate_content.return_value.text = llm_output
 
         rec = dict(self.sample_active_warning)
         rec["unplotted_reason"] = "no_coordinates"
