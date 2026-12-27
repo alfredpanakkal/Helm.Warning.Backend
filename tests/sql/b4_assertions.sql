@@ -403,3 +403,13 @@ BEGIN
   END IF;
 END;
 $realtime$;
+
+-- The publication must be usable by a logical-replication consumer, not only
+-- present in the catalog.
+DO $wal$
+BEGIN
+  IF current_setting('wal_level') <> 'logical' THEN
+    RAISE EXCEPTION 'PostgreSQL wal_level must be logical for Realtime publication';
+  END IF;
+END;
+$wal$;
