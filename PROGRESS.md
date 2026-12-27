@@ -286,3 +286,13 @@ This is recorded as F-013 in `REVIEW_FINDINGS.md`. It is outside the B4 scope an
 - Frontend type-check and production build in run #823 passed.
 - B4 PostGIS integration run #47 on the same branch head passed.
 - Subsequent commit `c9b16ad` changes only the completion-plan verification record; no application or SQL code changed.
+
+
+### Final branch-head verification — 2026-12-27
+
+- Branch head: `42b607298f3e96d88c1ff63369d0da9a6edd2a90`.
+- Unit Tests run #825 passed: 1,054 tests, 3 skipped.
+- Frontend type-check and production build in run #825 passed.
+- B4 PostGIS integration run #52 passed on the same head.
+- PR #146 is still Draft/open/unmerged and mergeable/clean. It is the only PR from `build/integration`; unrelated PR #143 remains open and untouched.
+- No Vercel project is connected to this backend repository; no preview/browser verification is claimed.
