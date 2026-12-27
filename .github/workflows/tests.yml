@@ -73,7 +73,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgis/postgis:17-3.3
+        image: postgis/postgis:17-3.7
         env:
           POSTGRES_PASSWORD: postgres
           POSTGRES_DB: postgres
