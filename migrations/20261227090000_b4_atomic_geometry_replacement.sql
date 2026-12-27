@@ -75,8 +75,8 @@ BEGIN
         raw_text = EXCLUDED.raw_text,
         source_id = EXCLUDED.source_id,
         updated_at = now()
-    -- Preserve the same F10 protection when this later B4 function replaces
-    -- the function installed by F10.
+    -- Preserve the same F10 protection, including terminal statuses, when this
+    -- later B4 function replaces the function installed by F10.
     WHERE NOT (
         COALESCE(current_warning.qa_flags, '[]'::jsonb)
             ?| ARRAY['edited_by_admin', 'verified_by_admin']
