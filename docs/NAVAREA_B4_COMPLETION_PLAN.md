@@ -290,3 +290,21 @@ No Production DDL/DML, grants/revokes, RLS policy changes, publication changes, 
 - Unit Tests run #816 on the immediately preceding code head passed: 1,054 tests, 3 skipped. The subsequent commit changed only SQL assertions.
 - B4 PostGIS integration run #35 passed on current head and confirmed the added superseded Tier-B review-queue assertion under the authenticated-admin role.
 - The initial B4 run #34 failed because the new assertion was executed as the database owner, which correctly does not satisfy the admin-only review predicate. The test was corrected to run under the authenticated admin role; no production migration change was required.
+
+
+### Additional read-only compatibility finding
+
+A final cross-check of the legacy source-registry migration and live Production catalog found:
+- `20261112_rpc_write_security_and_sources_registry.sql` defines a public SELECT policy on `sources_registry` and grants authenticated/service-role execution on `upsert_nav_warning`.
+- Production currently has RLS enabled on `sources_registry`, SELECT grants for anon/authenticated, but no RLS policies; its row count is zero, so API reads currently return no rows.
+- Production `upsert_nav_warning(jsonb)` is SECURITY DEFINER and executable by `service_role`, `postgres`, and `supabase_admin`, but not `authenticated`. This is more restrictive than the older migration's authenticated grant and may reflect later hardening.
+- `20261120170000_harden_internal_table_privileges.sql` explicitly says the source registry public-read contract is left unchanged, but the live no-policy state does not implement that contract.
+
+This is a pre-existing source-registry compatibility/access discrepancy outside the B4 scope. It is recorded in `REVIEW_FINDINGS.md`; no policy or function grant was changed. A fix would need its own reviewed scope and explicit approval before any Production security change.
+
+### Final current-head checks
+
+- Current branch head: `a67d07ec5beed0dc75597b1d084491597a19d279`.
+- Unit Tests run #820 passed: 1,054 tests, 3 skipped; frontend type-check and production build passed.
+- B4 PostGIS run #42 passed on the current branch head, including the authenticated-admin superseded review-queue assertion.
+- PR #146 remains open, Draft, unmerged. No Vercel project is connected to this backend repository; no preview/browser verification is available.
