@@ -44,3 +44,40 @@ A fresh connected-Supabase read-only query reconfirmed the following live Produc
 - F-005: validate actual Realtime delivery in Prototype; then publish warning and geometry tables in Production only after explicit approval.
 - F-006: reconcile every repository migration with the live ledger before applying any pending migration. Do not perform speculative ledger inserts or mark migrations applied based only on filename similarity.
 - F-008: Prototype remains unavailable until an existing project is restored with approval or another approved scratch environment is provided. No project was restored or created.
+
+
+## Continuation review — 2026-12-27
+
+### Additional findings
+
+| ID | Severity | Location | Problem | Fix / disposition | Status |
+|---|---|---|---|---|---|
+| F-010 | Minor | `tests/sql/b4_assertions.sql:150-192` | SQL lifecycle tests did not explicitly cover a partial-invalid candidate set when no prior geometry exists, or an all-invalid candidate set with no prior geometry. These exercise separate branches in the atomic replacement RPC. | Added cases I and J: one valid + one invalid candidate retains the valid geometry and routes Tier B; all-invalid candidates route Tier C with `no_valid_geometry`. | Fixed; B4 PostGIS run #24 passed. |
+| F-011 | Minor | `.github/workflows/tests.yml`; `tests/test_supabase_parsing_audit.py:441-530` | Unit CI did not install declared Python requirements. Once requirements were installed, two tests incorrectly mocked only the REST transport while the installed Gemini SDK was preferred; proposal mode also needed a separate mock for model verification. | CI now installs `requirements.txt`; tests mock the SDK generation call and model-verification REST call independently. No production Gemini behavior changed. | Fixed; Unit Tests run #811 passed 1,054 tests with 3 skipped. |
+
+### Fresh live Production state
+
+- `nav_warnings_active_spatial` and `nav_warnings_review_queue` remain security-definer views with anon SELECT grants. F-001 is fixed in PR code but remains a Production rollout blocker.
+- `supabase_realtime` still contains `manual_ingest_queue` only; warning/geometry tables remain absent. F-005 is fixed in PR code but remains a Production rollout blocker.
+- Migration ledger still has four missing repository versions. Live schema effects for all four were found, but migration provenance is unproven. F-006 remains open.
+- Both Prototype projects remain inactive. F-008 remains open.
+
+### Advisor findings triage
+
+The current Supabase security advisor reports:
+- Two ERROR security-definer views: `nav_warnings_active_spatial`, `nav_warnings_review_queue` (F-001).
+- One ERROR RLS-disabled `spatial_ref_sys` table and one WARN PostGIS extension in public. These are pre-existing extension/schema findings and outside the B4 change.
+- WARNs for `public.rls_auto_enable()`, PostGIS `st_estimatedextent` overloads, and `public.is_admin()`. `rls_auto_enable()` is registered as the `ensure_rls` DDL event trigger; it is not a normal B4 application RPC. `is_admin()` is intentionally security-definer, callable by authenticated users, and returns only the server-controlled admin metadata role comparison.
+- Performance advisors report two unindexed FKs, nine RLS initplan findings, six multiple-permissive-policy findings, two duplicate indexes, plus unused-index and no-primary-key advisories on existing internal/backup tables.
+
+No unrelated Production security policy, schema, extension, or index was changed.
+
+### Whole-change review and delivery limitations
+
+Reviewed all 12 files changed in PR #146, the relevant triage/payload implementation, existing B4 and migration-contract tests, migration order, CI workflows, and the live Supabase view/RPC/grant/publication contracts. No new Critical or Major code defect was found in the current PR diff during this manual review.
+
+A fresh-context reviewer/subagent and `/code-review` / `/security-review` command are not available in this session. PR #146 currently has no submitted reviews or review threads. No backend Vercel preview is configured for this repository, and the available browser connector cannot navigate to a new preview. Independent review and browser-flow verification therefore remain unverified and are not claimed as passed.
+
+### Current verdict
+
+**Not ready to merge.** The implementation and disposable tests pass, but the PR remains Draft because Prototype validation, migration-ledger provenance reconciliation, explicit Production rollout approval, independent review, and preview/browser verification are outstanding.
