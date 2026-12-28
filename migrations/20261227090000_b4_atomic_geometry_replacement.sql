@@ -65,6 +65,24 @@ BEGIN
         categories = EXCLUDED.categories,
         severity = EXCLUDED.severity,
         status = EXCLUDED.status,
+        status_basis = CASE
+            WHEN current_warning.status = 'cancelled'
+             AND current_warning.status_basis = 'source_absence_verified_snapshot'
+             AND EXCLUDED.status = 'active' THEN NULL
+            WHEN current_warning.status = 'expired'
+             AND current_warning.status_basis = 'expired_by_validity'
+             AND EXCLUDED.status = 'active'
+             AND EXCLUDED.valid_to IS NOT NULL
+             AND EXCLUDED.valid_to > now()
+             AND (current_warning.valid_to IS NULL OR EXCLUDED.valid_to > current_warning.valid_to)
+              THEN NULL
+            ELSE current_warning.status_basis
+        END,
+        status_changed_at = CASE
+            WHEN current_warning.status IN ('cancelled', 'expired')
+             AND EXCLUDED.status = 'active' THEN now()
+            ELSE current_warning.status_changed_at
+        END,
         triage_tier = EXCLUDED.triage_tier,
         data_quality = EXCLUDED.data_quality,
         parsing_method = EXCLUDED.parsing_method,
