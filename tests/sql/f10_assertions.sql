@@ -572,3 +572,76 @@ END;
 $batch_apply_reverse$;
 
 SELECT 'F10 PostGIS assertions passed' AS result;
+
+
+-- Lifecycle reopening contract: snapshot absence is reversible when the
+-- source lists the warning again; explicit cancellation remains terminal;
+-- expiry requires a strictly later, future valid_to from the source.
+DO $lifecycle_reopen$
+DECLARE
+  v_snapshot uuid;
+  v_explicit uuid;
+  v_expired_extend uuid;
+  v_expired_same uuid;
+  v_payload jsonb;
+BEGIN
+  v_payload := jsonb_build_object(
+    'master',jsonb_build_object(
+      'canonical_id','LIFECYCLE SNAPSHOT REOPEN 001','navarea','TEST',
+      'title','Before snapshot absence','status','active','triage_tier','C',
+      'data_quality','EXPLICIT','parsing_method','RULE','qa_flags','[]'::jsonb,
+      'valid_to',(now() + interval '2 days')::text
+    ), 'geometries','[]'::jsonb
+  );
+  v_snapshot := public.upsert_nav_warning(v_payload);
+  UPDATE public.nav_warnings SET status='cancelled',
+    status_basis='source_absence_verified_snapshot' WHERE id=v_snapshot;
+  v_payload := jsonb_set(v_payload,'{master,title}',to_jsonb('Reappeared in source'::text));
+  PERFORM public.upsert_nav_warning(v_payload);
+  IF NOT EXISTS (SELECT 1 FROM public.nav_warnings WHERE id=v_snapshot
+      AND status='active' AND title='Reappeared in source') THEN
+    RAISE EXCEPTION 'snapshot-absence cancellation did not reopen on source reappearance';
+  END IF;
+
+  v_payload := jsonb_set(v_payload,'{master,canonical_id}',to_jsonb('LIFECYCLE EXPLICIT CLOSED 001'::text));
+  v_payload := jsonb_set(v_payload,'{master,title}',to_jsonb('Before explicit cancellation'::text));
+  v_explicit := public.upsert_nav_warning(v_payload);
+  UPDATE public.nav_warnings SET status='cancelled',
+    status_basis='cancelled_by_cross_reference' WHERE id=v_explicit;
+  v_payload := jsonb_set(v_payload,'{master,title}',to_jsonb('Must stay explicitly cancelled'::text));
+  PERFORM public.upsert_nav_warning(v_payload);
+  IF NOT EXISTS (SELECT 1 FROM public.nav_warnings WHERE id=v_explicit
+      AND status='cancelled' AND status_basis='cancelled_by_cross_reference'
+      AND title='Before explicit cancellation') THEN
+    RAISE EXCEPTION 'explicit cross-reference cancellation was reopened';
+  END IF;
+
+  v_payload := jsonb_set(v_payload,'{master,canonical_id}',to_jsonb('LIFECYCLE EXPIRED EXTENSION 001'::text));
+  v_payload := jsonb_set(v_payload,'{master,title}',to_jsonb('Before expiry'::text));
+  v_payload := jsonb_set(v_payload,'{master,valid_to}',to_jsonb((now() - interval '1 day')::text));
+  v_expired_extend := public.upsert_nav_warning(v_payload);
+  UPDATE public.nav_warnings SET status='expired', status_basis='expired_by_validity'
+    WHERE id=v_expired_extend;
+  v_payload := jsonb_set(v_payload,'{master,title}',to_jsonb('Validity genuinely extended'::text));
+  v_payload := jsonb_set(v_payload,'{master,valid_to}',to_jsonb((now() + interval '7 days')::text));
+  PERFORM public.upsert_nav_warning(v_payload);
+  IF NOT EXISTS (SELECT 1 FROM public.nav_warnings WHERE id=v_expired_extend
+      AND status='active' AND title='Validity genuinely extended'
+      AND valid_to > now()) THEN
+    RAISE EXCEPTION 'genuine future validity extension did not reopen expired warning';
+  END IF;
+
+  v_payload := jsonb_set(v_payload,'{master,canonical_id}',to_jsonb('LIFECYCLE EXPIRED NO EXTENSION 001'::text));
+  v_payload := jsonb_set(v_payload,'{master,title}',to_jsonb('Before non-extension'::text));
+  v_payload := jsonb_set(v_payload,'{master,valid_to}',to_jsonb((now() - interval '1 day')::text));
+  v_expired_same := public.upsert_nav_warning(v_payload);
+  UPDATE public.nav_warnings SET status='expired', status_basis='expired_by_validity'
+    WHERE id=v_expired_same;
+  v_payload := jsonb_set(v_payload,'{master,title}',to_jsonb('Must remain expired'::text));
+  PERFORM public.upsert_nav_warning(v_payload);
+  IF NOT EXISTS (SELECT 1 FROM public.nav_warnings WHERE id=v_expired_same
+      AND status='expired' AND title='Before non-extension') THEN
+    RAISE EXCEPTION 'expired warning reopened without a genuine validity extension';
+  END IF;
+END;
+$lifecycle_reopen$;
