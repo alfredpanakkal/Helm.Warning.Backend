@@ -264,3 +264,6 @@ The service-role-only `admin_set_nav_warning_severity` RPC checks optimistic loc
 ## 2026-12-28 lifecycle correction
 
 The rollout verification must explicitly exercise the lifecycle contract on the disposable database before any Production approval: snapshot-absence cancellation reopens on source reappearance; explicit cross-reference cancellation stays closed; expiry reopens only on a strictly later future `valid_to`; and an unchanged/past `valid_to` leaves the warning expired. These assertions call the actual installed `upsert_nav_warning(jsonb)` function in both F10 and B4 PostGIS workflows. The Production rollout remains gated; this correction does not authorize any Production operation.
+
+
+Disposable fixture note: the production-shaped warning schema requires both `source_id` and `raw_text`. Lifecycle regression fixtures supply these fields explicitly so the test exercises the actual Production NOT NULL contract rather than a relaxed test schema.
