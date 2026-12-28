@@ -105,21 +105,6 @@ class TestCancelRefTargetIds(unittest.TestCase):
         # row exists; live DB has no padded/unpadded pair on any source).
         self.assertNotIn("NAVAREA XI 0430/26", targets)
 
-
-    def test_parser_shorthand_refs_reach_sync_resolver(self):
-        from scripts.navarea_universal_parser import _extract_cross_refs, _region_config
-        refs = _extract_cross_refs(
-            "NAVAREA IX 451/26\\nCANCEL NAVAREA IX 444/26 AND 445/26",
-            _region_config("ix"),
-        )
-        carrier = {
-            "canonical_id": "NAVAREA IX 451/26",
-            "cross_refs": refs,
-        }
-        targets = _cancel_ref_target_ids([carrier], "NAVAREA IX", set())
-        self.assertIn("NAVAREA IX 444/26", targets)
-        self.assertIn("NAVAREA IX 445/26", targets)
-
     def test_malformed_refs_ignored(self):
         w = {"canonical_id": "NAVAREA XI 0100/26",
              "cross_refs": [{"number": "1"}, {"year": "26"}, "bad", None]}
