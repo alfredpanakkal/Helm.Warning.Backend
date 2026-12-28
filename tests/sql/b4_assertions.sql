@@ -651,7 +651,7 @@ BEGIN
   v_payload := jsonb_set(v_payload,'{master,title}',to_jsonb('Reappeared in source'::text));
   PERFORM public.upsert_nav_warning(v_payload);
   IF NOT EXISTS (SELECT 1 FROM public.nav_warnings WHERE id=v_snapshot
-      AND status='active' AND title='Reappeared in source') THEN
+      AND status='active' AND status_basis IS NULL AND title='Reappeared in source') THEN
     RAISE EXCEPTION 'snapshot-absence cancellation did not reopen on source reappearance';
   END IF;
 
@@ -678,7 +678,7 @@ BEGIN
   v_payload := jsonb_set(v_payload,'{master,valid_to}',to_jsonb((now() + interval '7 days')::text));
   PERFORM public.upsert_nav_warning(v_payload);
   IF NOT EXISTS (SELECT 1 FROM public.nav_warnings WHERE id=v_expired_extend
-      AND status='active' AND title='Validity genuinely extended'
+      AND status='active' AND status_basis IS NULL AND title='Validity genuinely extended'
       AND valid_to > now()) THEN
     RAISE EXCEPTION 'genuine future validity extension did not reopen expired warning';
   END IF;
