@@ -639,7 +639,7 @@ DECLARE
 BEGIN
   v_payload := jsonb_build_object(
     'master',jsonb_build_object(
-      'canonical_id','LIFECYCLE SNAPSHOT REOPEN 001','navarea','TEST',
+      'canonical_id','LIFECYCLE SNAPSHOT REOPEN 001','navarea','TEST','source_id','lifecycle-test',
       'title','Before snapshot absence','status','active','triage_tier','C',
       'data_quality','EXPLICIT','parsing_method','RULE','qa_flags','[]'::jsonb,
       'valid_to',(now() + interval '2 days')::text
