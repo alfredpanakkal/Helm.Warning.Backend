@@ -39,6 +39,27 @@ These lifecycle writes remain separate from scraper upserts. F10 does not preven
 
 ## Migration ledger and deployment
 
+### Exact migration set and ordering (authoritative)
+
+There are **two migrations required for F10 itself**, plus one later compatibility migration if the B4 branch is subsequently deployed:
+
+| Order | Migration | Purpose | Required for F10? |
+|---|---|---|---|
+| 1 | `20261227070000_f10_source_revision_review_queue.sql` | Creates the private source-revision inbox, its constraints/indexes, RLS and grants. | Yes |
+| 2 | `20261227080000_f10_protect_admin_managed_warnings.sql` | Adds cancellation-reversal audit columns/constraints and installs the guarded, B4-compatible `upsert_nav_warning(jsonb)`. | Yes |
+| 3 | `20261227090000_b4_atomic_geometry_replacement.sql` | Later B4 function replacement; preserves the F10 inbox/guard while adding B4 geometry semantics. | No — separate PR #146 deployment dependency |
+
+Apply migrations 1 and 2 together, in that order, as one transaction. Do not apply migration 3 as part of the F10 hotfix. If/when PR #146 is separately approved for deployment, migration 3 must be applied only after migrations 1 and 2, because it replaces the same function. Its guard now uses lifecycle basis and validity-extension conditions identical to F10.
+
+The terminal lifecycle predicate is intentionally basis-aware:
+- `cancelled + source_absence_verified_snapshot` may reopen only when the incoming payload is active (the warning has reappeared in source).
+- `cancelled + cancelled_by_cross_reference` remains closed.
+- `expired + expired_by_validity` may reopen only when incoming `valid_to` is non-NULL, later than the stored `valid_to`, and still in the future.
+- `superseded`, all other cancelled/expired bases, and rows carrying admin edit/verification flags remain protected.
+
+The F10 migration filenames and ordering above are the complete F10 SQL deployment set. The third migration is listed to prevent the later B4 replacement from undoing the guard; it is not an F10 migration and must not be included in the F10-only transaction.
+
+
 Production's ledger currently ends at `20261120150000`; it does not record the live B4-compatible function definition. The live function itself was read directly and includes the B4 partial-invalid-geometry preservation code. F10 carries that live behavior forward and adds the guard plus the private revision inbox. Supabase CLI v3.8.0 is the current stable release as of 2026-12-27. CLI v3 uses `--remote` and requires `--yes` for unattended hosted mutations.
 
 Apply F10 alone using the exact file below. Do not use `supabase db push` or `supabase migration up` for this hotfix: those commands apply all migrations absent from the remote history, which could also run unrelated pending repository migrations. Supabase documents that `db push` applies all migrations not yet in the remote ledger, while `migration repair` changes only the history record and does not execute SQL ([CLI reference](https://supabase.com/docs/reference/cli/supabase-status), [deployment guide](https://supabase.com/docs/guides/deployment/database-migrations)).
