@@ -95,8 +95,7 @@ class NgaMemoPreprocessor:
         )
         self.re_cancel_refs = re.compile(
             rf"\bCANCEL\s+NAVAREA\s+(?:{navarea_id}\s+)?"
-            rf"((?:\d{{1,4}}/\d{{2}})(?:(?:\s*,\s*|\s+AND\s+)"
-            rf"(?:NAVAREA\s+{navarea_id}\s+)?\d{{1,4}}/\d{{2}})*)",
+            rf"((?:\d+/\d{{2}})(?:\s*,\s*\d+/\d{{2}})*)",
             re.IGNORECASE,
         )
         self.re_subarea_marker = re.compile(
@@ -216,7 +215,10 @@ class NgaMemoPreprocessor:
                 })
         seen = set()
         for m in self.re_cancel_refs.finditer(warning.get("raw_text") or ""):
-            for number, year in re.findall(r"(\d{1,4})\s*/\s*(\d{2})", m.group(1)):
+            for tok in [t.strip() for t in m.group(1).split(",") if t.strip()]:
+                if "/" not in tok:
+                    continue
+                number, year = tok.split("/", 1)
                 if (number, year) in seen:
                     continue
                 seen.add((number, year))
