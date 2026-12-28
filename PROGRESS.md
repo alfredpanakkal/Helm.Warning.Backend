@@ -350,3 +350,14 @@ The F10 disposable SQL suite now exercises a 23-row apply/reverse batch, exact b
 - Unit workflow #868 exposed six parser-test failures: the universal continuation regex was anchored to the start of the entire tail, preventing second/third shorthand siblings from matching, and two test fixtures contained literal backslash-n text instead of actual line breaks.
 - Fixed the universal continuation matcher to continue from the current cursor, and corrected the fixtures to contain real line breaks. The corrected regex was also checked against all five observed NAVAREA IX shorthand shapes; all expected references were extracted. The NGA IV/XII regex was checked against the observed AND and comma-list shapes.
 - A successful rerun of the updated Python unit suite is still required; do not treat the parser changes as fully CI-verified yet.
+
+
+### 2026-12-28 follow-up correction — lifecycle-aware reopening and parser PR split
+
+- The terminal guard is now basis-aware in both F10 migration `20261227080000` and the later B4 migration `20261227090000`.
+- `cancelled + source_absence_verified_snapshot` reopens only when the incoming payload is active; explicit `cancelled_by_cross_reference` remains terminal. `expired + expired_by_validity` reopens only when the incoming active payload carries a strictly later, future `valid_to`. Admin-edited/verified and superseded rows remain protected.
+- Added real-function SQL regression cases in both F10 and B4 disposable PostGIS assertions for snapshot reappearance, explicit cancellation staying closed, genuine validity extension, and expiry without extension staying closed.
+- The shorthand cancellation parser implementation and its five test files have been moved to Draft PR #148: https://github.com/alfredpanakkal/Helm.Warning.Backend/pull/148. PR #146 no longer carries those parser changes; the parser source/test files were restored to their main-branch versions there.
+- F10 migration set: `20261227070000_f10_source_revision_review_queue.sql`, then `20261227080000_f10_protect_admin_managed_warnings.sql`. Later B4 migration `20261227090000_b4_atomic_geometry_replacement.sql` is not part of the F10-only transaction; if separately deployed, it must follow both and retain the same guard.
+- CI is running on the updated heads. Report results by exact run/commit; the earlier F10 run failed because the new lifecycle fixture omitted the required `source_id`. That fixture has since been corrected and requires a passing rerun.
+- No Production SQL, migration, warning data, settings, or cancellation environment variables were changed. PRs #146, #147 and #148 remain Draft/unmerged.
