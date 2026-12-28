@@ -123,9 +123,33 @@ BEGIN
     -- Freeze the complete row (including its child geometry set) once an
     -- operator has edited/verified it, or its lifecycle status is terminal.
     WHERE NOT (
+        -- Human-admin ownership always wins, regardless of lifecycle basis.
         COALESCE(current_warning.qa_flags, '[]'::jsonb)
             ?| ARRAY['edited_by_admin', 'verified_by_admin']
-        OR current_warning.status IN ('cancelled', 'expired', 'superseded')
+        -- Supersession and explicit cross-reference cancellation are terminal.
+        OR current_warning.status = 'superseded'
+        OR (
+            current_warning.status = 'cancelled'
+            AND NOT (
+                current_warning.status_basis = 'source_absence_verified_snapshot'
+                AND EXCLUDED.status = 'active'
+            )
+        )
+        -- Expiry can be reversed only by a strictly later, still-future
+        -- validity end supplied by the source (not status='active' alone).
+        OR (
+            current_warning.status = 'expired'
+            AND NOT (
+                current_warning.status_basis = 'expired_by_validity'
+                AND EXCLUDED.status = 'active'
+                AND EXCLUDED.valid_to IS NOT NULL
+                AND EXCLUDED.valid_to > now()
+                AND (
+                    current_warning.valid_to IS NULL
+                    OR EXCLUDED.valid_to > current_warning.valid_to
+                )
+            )
+        )
     )
     RETURNING id INTO v_id;
 
