@@ -119,7 +119,10 @@ This is an operator procedure for a separately approved Production window. Nothi
    SELECT
      count(*) FILTER (WHERE qa_flags ? 'edited_by_admin') AS admin_edited,
      count(*) FILTER (WHERE qa_flags ? 'verified_by_admin') AS admin_verified,
-     count(*) FILTER (WHERE status = 'superseded') AS superseded
+     count(*) FILTER (WHERE status = 'superseded') AS superseded,
+     count(*) FILTER (WHERE status = 'cancelled' AND status_basis = 'source_absence_verified_snapshot') AS snapshot_absence_cancelled,
+     count(*) FILTER (WHERE status = 'cancelled' AND status_basis = 'cancelled_by_cross_reference') AS explicit_cancelled,
+     count(*) FILTER (WHERE status = 'expired' AND status_basis = 'expired_by_validity') AS validity_expired
    FROM public.nav_warnings;
    ```
 2. Take a restorable pre-change snapshot of the warning master and geometry tables. Store it outside the repository in the approved restricted backup location:
@@ -164,7 +167,7 @@ This is an operator procedure for a separately approved Production window. Nothi
 1. Read back `pg_get_functiondef('public.upsert_nav_warning(jsonb)'::regprocedure)`. Confirm the protection predicate, early return before geometry/triage writes, B4 partial-invalid-geometry branch, and semantic fingerprint projection are present.
 2. Confirm the private inbox exists, RLS is enabled, anon/authenticated have no table privileges, service_role has the required access, and the inbox is not in Realtime.
 3. Re-run the protected-row counts and compare them with the pre-change snapshot. Verify protected warning master fields and geometry counts/identities have not changed during the window.
-4. Confirm the migration list contains exactly the two F10 versions as applied. Leave PR #146 unmerged until its later function replacement is reviewed and confirmed to retain this same guard and fingerprint projection.
+4. Confirm the migration list contains exactly the two F10 versions as applied. Confirm snapshot-absence cancellations, explicit cross-reference cancellations, and validity expiries retain their pre-window counts and bases except for lifecycle transitions independently evidenced during the window. Leave PR #146 unmerged until its later function replacement is reviewed and confirmed to retain this same guard and fingerprint projection.
 
 ### 5. Resume in a controlled sequence
 
@@ -256,3 +259,8 @@ Production has no user-defined triggers on `nav_warnings`, `nav_warning_geometri
 ## Follow-up: severity RPC guard
 
 The service-role-only `admin_set_nav_warning_severity` RPC checks optimistic locking but does not itself reject `edited_by_admin`, `verified_by_admin`, or superseded rows. Its current backfill caller filters protected records, but direct service-role invocation can still alter severity. Track a separate follow-up to add the protection predicate at the RPC boundary and a disposable Postgres regression test. It is deliberately not changed in F10.
+
+
+## 2026-12-28 lifecycle correction
+
+The rollout verification must explicitly exercise the lifecycle contract on the disposable database before any Production approval: snapshot-absence cancellation reopens on source reappearance; explicit cross-reference cancellation stays closed; expiry reopens only on a strictly later future `valid_to`; and an unchanged/past `valid_to` leaves the warning expired. These assertions call the actual installed `upsert_nav_warning(jsonb)` function in both F10 and B4 PostGIS workflows. The Production rollout remains gated; this correction does not authorize any Production operation.
