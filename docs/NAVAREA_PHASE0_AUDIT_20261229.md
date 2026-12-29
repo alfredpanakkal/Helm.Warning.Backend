@@ -196,3 +196,49 @@ The 15 Prototype-generated ledger versions are mapped to their source SQL in [`P
 ### PR #152 CI completion
 
 All four checks passed on PR head `ab690fdbd2d4b7de1cdb6347f10a74864e09cb6c`: Unit Tests, frontend type-check/production build, F10 PostGIS regression, and B4 PostGIS integration. The PR remains draft and unmerged; Production ledger reconciliation is still a human gate.
+
+
+## Agent continuation — independent live recheck (2026-12-29, 21:32 +04)
+
+This section records the state after the Prototype alignment and live regression work already added to this draft PR. It was rechecked independently through the connected GitHub and Supabase tools. No database writes were performed during this recheck.
+
+### Prototype verification
+
+The live Prototype ledger now contains the 12 historical versions plus 15 additive versions generated on 2026-12-29. The live schema independently confirms:
+
+- `public.is_admin()`, `nav_warning_source_revisions`, the four cancellation-reversal fields and all four warning views exist.
+- All four warning views have `security_invoker=true`; anon cannot SELECT the review queue, while authenticated and service_role can.
+- The live `upsert_nav_warning(jsonb)` contains the F10 revision queue, admin protection, snapshot-absence reopening, validity-extension logic and B4 geometry guard.
+- The upsert RPC and existing write-access trigger function are executable by service_role, not anon/authenticated.
+- Realtime retains `nav_warnings`, `nav_warning_geometries` and the pre-existing `manual_ingest_queue`; the private revision queue is not published.
+- The PostgREST SRID write guard is installed.
+- Counts remain 1 warning, 1 geometry and 0 revision-queue rows. The earlier rollback-only regression left no synthetic rows.
+
+The connected Prototype advisor reports one critical finding: RLS disabled on Supabase-managed `public.spatial_ref_sys`. Warnings remain for `rls_auto_enable()`, PostGIS `st_estimatedextent` overloads, `public.is_admin()`, and PostGIS in `public`. The event-trigger function `rls_auto_enable()` is SECURITY DEFINER and currently executable by anon/authenticated according to the privilege check; do not change this mechanically because it is an event-trigger function. Review whether its grants are necessary and whether the platform supports a safe privilege reduction.
+
+### Production security and migration cross-check
+
+A corrected signature check confirms `public.find_route_warning_candidates(jsonb, double precision)` exists. The five internal audit/cancellation tables checked have no anon/authenticated CRUD grants and retain service_role SELECT. `upsert_nav_warning(jsonb)` is service_role-only. The same SRID pre-request guard remains configured.
+
+The Production migration ledger is still unchanged at 11 entries. All ten verified repository migration versions remain absent. No history repair has been performed. The ten-version interactive repair in Phase 1 remains a human gate.
+
+### CI and operational recheck
+
+- PR #152 is still **draft and unmerged**. The PR-head Unit Tests, F10 PostGIS regression and B4 PostGIS integration runs completed successfully. The documentation-only PR head was subsequently updated after the tested code commit.
+- NAVAREA IX's later individual run [#52525334938](https://github.com/alfredpanakkal/Helm.Warning.Backend/actions/runs/52525334938) also failed. Its live scraper log shows the Pakistan Hydrographic Department page returned HTTP 503 repeatedly. The scraper failed closed; this is an upstream availability issue. Do not import or cancel warnings based on this failed fetch.
+- The database dump/restore drill remains unverified. The existing backup workflow requires `SUPABASE_DB_URL` and explicitly skips the real dump/restore check when that secret is unavailable. No new Production backup was initiated during this continuation.
+
+### Phase status after agent continuation
+
+| Phase | Status | Owner / remaining action |
+|---|---|---|
+| 0 — baseline | Complete | Agent |
+| 1 — Production ledger | **Open** | Human: execute the ten-version history-only repair and return before/after ledger output |
+| 2 — Prototype alignment | Complete | Agent; live schema independently rechecked |
+| 3 — F10 lifecycle regression | Complete on the recorded rollback-only live run; CI passed | Agent; no test rows remain |
+| 4 — B4 geometry regression | Complete on the recorded rollback-only live run; CI passed | Agent; no test rows remain |
+| 5 — security/operations audit | Audit complete; findings remain | Human/platform review for `spatial_ref_sys`, upstream NAVAREA IX and backup/restore |
+| 6 — implementation/documentation PR | Draft PR #152; CI passed | Human review; keep draft until release gates are closed |
+| 7 — Production release verification | Blocked | Human Phase 1 first; separate explicit Production release approval |
+
+**Safety:** no Production DDL/DML, migration execution, ledger repair, grant changes, Realtime changes, or warning/geometry changes were performed during this continuation.
