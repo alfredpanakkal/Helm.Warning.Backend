@@ -446,3 +446,39 @@ Next gates: reconcile the six Production migration-history entries with the Supa
 - Production and Prototype Supabase advisor findings, current row counts, backup-restore prerequisite, and the Phase 1 human action are recorded in the audit report.
 
 **Phase 0:** Agent read-only baseline complete. **Phase 1:** awaiting human execution of the six-version Production migration-history repair.
+
+
+## Phase 2 — Prototype alignment and live schema validation (2026-12-29)
+
+**Project:** NAVAREA PROTOTYPING `blvbymxdxibippjitkhh`, ACTIVE_HEALTHY, PostgreSQL 17.11.
+
+Applied 15 additive migrations through the connected Prototype account. The changes were limited to schema/functions/views/privileges and did not update existing warning or geometry records:
+
+- Added the severity contract and unverified-spatial view; installed the audited severity RPC and route-warning candidate RPC.
+- Installed the PostgREST `spatial_ref_sys` write guard and corrected its response envelope.
+- Hardened the remaining public views and added a versioned `public.is_admin()` helper based only on the server-controlled JWT `app_metadata.role` claim.
+- Applied F10 source-revision inbox and protected-upsert migrations, followed by B4 atomic geometry replacement.
+- Applied all four security-invoker view settings, restricted anonymous review-queue access, and verified warning/geometry Realtime publication.
+- Applied a Prototype-safe internal ACL migration that skips absent optional tables, and restricted `upsert_nav_warning(jsonb)` and its existing SECURITY DEFINER trigger function to service_role execution.
+
+**One migration was deliberately not applied:** the repository's original `20261120170000_harden_internal_table_privileges.sql` failed its preflight because the historical Prototype schema has no `public.pipeline_runs` table. The failed migration ran transactionally and rolled back. It was replaced by `20261229001000_prototype_internal_acl_alignment.sql`, which checks optional tables before changing their grants and passed its assertions.
+
+### Live verification
+
+- F10 source-revision table exists, RLS enabled, anon/authenticated have no access, service_role retains access.
+- All four cancellation-reversal fields exist.
+- Live upsert contains admin protection, source-revision queueing, snapshot-absence reopening, validity-extension reopening, and B4 partial-geometry preservation.
+- All four public warning views use `security_invoker=true`.
+- Review queue: anon denied; authenticated/service_role SELECT retained. Active/archive/unverified public views remain readable by anon.
+- `upsert_nav_warning(jsonb)`: service_role only. Existing admin-write trigger remains attached; its trigger function is no longer directly executable by anon/authenticated.
+- Realtime still includes `nav_warnings`, `nav_warning_geometries`, and the pre-existing `manual_ingest_queue`; private revision/audit tables are not published.
+- PostgREST SRID write guard is installed on `authenticator`.
+- Warning/geometry/audit/cancellation/revision counts remain 1 / 1 / 0 / 0 / 0. No synthetic test rows remain.
+
+A rollback-only live SQL regression exercised admin-managed source revision rejection, snapshot-absence reopening, explicit cancellation remaining terminal, genuine validity extension, no-extension expiry protection, partial-invalid B4 geometry preservation, and healthy replacement. The test transaction was rolled back. The first attempt hit the existing Tier-A QA trigger because the test fixture tried to assign an admin-review flag while retaining Tier A; the fixture was corrected to move the synthetic row to Tier B before applying the flag. The corrected run returned without SQL errors.
+
+The Supabase security advisor now reports only the existing critical `spatial_ref_sys` RLS finding. Warnings remain for `rls_auto_enable()`, PostGIS `st_estimatedextent` overloads, the intentionally callable `is_admin()` helper, and PostGIS in `public`. No unrelated extension move or RLS policy changes were attempted.
+
+**Phase 2:** Prototype schema alignment and rollback-only live lifecycle/geometry validation complete. The GitHub Unit, F10 and B4 workflows for the updated draft PR are still running; record their final conclusions before closing the code-verification gate.
+
+**Phase 1 remains open:** Production migration ledger still has the six December schema-effect versions absent. No Production repair or DDL/DML has been executed. The six-version history-only repair remains a human action documented above.
