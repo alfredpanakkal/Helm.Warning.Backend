@@ -735,3 +735,18 @@ Backend follow-up status — November 20, 2026:
 - **Open follow-up:** [#118](https://github.com/alfredpanakkal/Helm.Warning.Backend/pull/118) (caller-RLS warning views). PR #117 carries this documentation update.
 - Merging implementation PRs to Git does not mean their migrations were applied to Production. The #113 migration was validated in Prototype only; #115 and #116 remain unapplied to Production.
 - The complete `audit_only` report and isolated PostGIS RPC round-trip remain outstanding. The NAVAREA XIX workflow fix in #111 still needs a safely controlled successful execution before the ingestion fleet is declared healthy.
+
+---
+
+## NAVAREA implementation merge update — December 29, 2026
+
+The following backend implementation PRs are merged to `main` in dependency-aware order:
+
+- [#143 — Backup reliability and release-drift audit](https://github.com/alfredpanakkal/Helm.Warning.Backend/pull/143)
+- [#148 — NAVAREA cancellation shorthand parser correction](https://github.com/alfredpanakkal/Helm.Warning.Backend/pull/148)
+- [#147 — F10 protection for admin-managed warnings](https://github.com/alfredpanakkal/Helm.Warning.Backend/pull/147)
+- [#146 — B4 validation, geometry replacement and view/Realtime integration](https://github.com/alfredpanakkal/Helm.Warning.Backend/pull/146)
+
+The PR-head unit and disposable PostGIS workflows recorded in [`PROGRESS.md`](PROGRESS.md) passed. This confirms the code changes were integrated; it does not mean the SQL migrations have been deployed to Supabase.
+
+**Production rollout is still gated.** Reconcile the live migration ledger, validate the migration sequence in an approved active Prototype, and obtain explicit Production approval before applying F10 or B4 migrations. The #143 database dump/restore verification also remains outstanding until its database-URL-gated job has actually run. See the [B4 completion plan](docs/NAVAREA_B4_COMPLETION_PLAN.md), [F10 rollout notes](docs/F10_PROTECTED_WARNING_UPSERT.md), and [Production rollout record](docs/PRODUCTION_ROLLOUT.md) for the current gates.

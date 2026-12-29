@@ -361,3 +361,63 @@ The F10 disposable SQL suite now exercises a 23-row apply/reverse batch, exact b
 - F10 migration set: `20261227070000_f10_source_revision_review_queue.sql`, then `20261227080000_f10_protect_admin_managed_warnings.sql`. Later B4 migration `20261227090000_b4_atomic_geometry_replacement.sql` is not part of the F10-only transaction; if separately deployed, it must follow both and retain the same guard.
 - CI is running on the updated heads. Report results by exact run/commit; the earlier F10 run failed because the new lifecycle fixture omitted the required `source_id`. That fixture has since been corrected and requires a passing rerun.
 - No Production SQL, migration, warning data, settings, or cancellation environment variables were changed. PRs #146, #147 and #148 remain Draft/unmerged.
+
+
+---
+
+## Merge completion update — 2026-12-29
+
+**This section supersedes earlier statements in this log that PRs #143, #146, #147 and #148 remain open or Draft.** The four backend PRs have now been merged to `main` in dependency-aware order using squash merges.
+
+### Merged implementation PRs
+
+| Order | PR | Scope | Merge commit | Result |
+|---:|---|---|---|---|
+| 1 | [#143](https://github.com/alfredpanakkal/Helm.Warning.Backend/pull/143) | Backup reliability, checksum/row-count verification, migration-ledger audit | `5b14e184d23694e572b8827b4e5a2b641ea76cf3` | Merged |
+| 2 | [#148](https://github.com/alfredpanakkal/Helm.Warning.Backend/pull/148) | NAVAREA cancellation shorthand parser and regression tests | `df0660a0ac63ec116a730a88618b83dfd3c78a46` | Merged |
+| 3 | [#147](https://github.com/alfredpanakkal/Helm.Warning.Backend/pull/147) | F10 admin-managed warning protection and private source-revision inbox | `d2255deda6f7537b61ec45443f47c9e17255121b` | Merged |
+| 4 | [#146](https://github.com/alfredpanakkal/Helm.Warning.Backend/pull/146) | B4 atomic geometry replacement, view security and Realtime integration | `e339b7a046bf43120e0651f8d696e79cabbd6a2d` | Merged |
+
+GitHub was queried after each merge and confirmed all four PRs are closed with `merged=true`. The final merge commit for #146 is the latest recorded implementation merge on `main` at the time of this update.
+
+### Verification evidence on PR heads
+
+| PR | Workflow evidence | Result |
+|---|---|---|
+| #143 | Unit Tests run #769 | Passed; 1,062 tests, 3 skipped (as reported by the PR workflow) |
+| #148 | Unit Tests run #888 | Passed |
+| #147 | F10 PostGIS regression run #56; Unit Tests run #898 | Both passed |
+| #146 | B4 PostGIS integration run #118; Unit Tests run #899 | Both passed |
+
+The PostGIS workflows use disposable PostgreSQL/PostGIS fixtures. These results do not constitute live Supabase Prototype or Production validation.
+
+### Merge and migration ordering
+
+The merge sequence was deliberately serial: #143 → #148 → #147 → #146. PR #147 introduced the F10 migration pair, and #146's later B4 function replacement retains the F10 guard and inbox write. The shared migration `20261227070000_f10_source_revision_review_queue.sql` was verified to have identical content on the F10 and B4 branches before #146 was merged.
+
+Required database migration order remains:
+
+1. F10: `20261227070000_f10_source_revision_review_queue.sql`
+2. F10: `20261227080000_f10_protect_admin_managed_warnings.sql`
+3. B4: `20261227090000_b4_atomic_geometry_replacement.sql`
+4. B4 additive security/view/Realtime migrations: `20261227090500`, `20261227091000`, and `20261227092000`, following the approved migration-ledger reconciliation and rollout plan.
+
+**Git merge is complete; database rollout is not.** No Production SQL, schema, migration-history, warning, geometry, grant, RLS, Realtime publication, or workflow-setting changes were performed by these merges. Do not infer deployment from the merged PR state.
+
+### Remaining release gates
+
+- Complete the read-only Production migration-ledger reconciliation. The earlier audit found missing 14-digit repository versions and legacy 8-digit filename mappings; schema presence alone does not prove migration provenance. Do not fabricate ledger entries or repair versions without evidence and explicit approval.
+- Validate the merged migration set in an active, approved Prototype. The two known Prototype projects were previously reported inactive; no project was restored or created during this merge.
+- Obtain explicit approval before any Production migration or security/Realtime change.
+- Run the optional Supabase database dump/restore verification for #143 with `SUPABASE_DB_URL` configured. The PR explicitly records that this restore test had not run; passing JSON backup tests must not be described as a verified database restore.
+- Verify the post-merge `main` workflows and production deployment state independently before declaring release readiness. The connector check immediately after the final merge did not return associated push workflow runs or commit status entries; this is not evidence that post-merge CI passed.
+
+### Current status
+
+- Implementation PRs #143, #148, #147 and #146: **merged**.
+- Parser correction is integrated independently of B4.
+- F10 and B4 code/migrations are present on `main`.
+- Production database rollout: **not performed**.
+- Prototype validation: **still gated**.
+- Backup database restore verification: **outstanding**.
+- Production readiness: **not yet declared**.
