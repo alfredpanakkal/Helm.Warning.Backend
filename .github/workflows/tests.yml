@@ -24,6 +24,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Install Python dependencies
+        run: python -m pip install -r requirements.txt
       - name: Run unittest discovery
         run: |
           set +e
@@ -68,3 +70,19 @@ jobs:
           path: unittest.log
           if-no-files-found: warn
           retention-days: 7
+
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - name: Install locked dependencies
+        run: bun install --frozen-lockfile
+      - name: Type check
+        run: bun run lint
+      - name: Production build
+        run: bun run build

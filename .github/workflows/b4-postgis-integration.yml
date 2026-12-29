@@ -1,0 +1,43 @@
+name: B4 PostGIS integration
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main, build/integration]
+
+permissions:
+  contents: read
+
+jobs:
+  b4-postgis:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Start PostgreSQL 17/PostGIS with logical replication enabled
+        run: |
+          docker run --detach --name b4-postgres \
+            --env POSTGRES_PASSWORD=postgres \
+            --env POSTGRES_DB=postgres \
+            --publish 5432:5432 \
+            postgis/postgis:17-3.7 postgres -c wal_level=logical
+          for attempt in $(seq 1 30); do
+            if docker exec b4-postgres pg_isready -U postgres -d postgres; then
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "PostgreSQL/PostGIS did not become ready" >&2
+          exit 1
+      - name: Run B4 SQL migrations and lifecycle/security/Realtime assertions
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: 5432
+          PGUSER: postgres
+          PGDATABASE: postgres
+          PGPASSWORD: postgres
+        run: bash tests/sql/run_b4_postgis.sh
+      - name: Stop PostgreSQL/PostGIS
+        if: always()
+        run: docker rm -f b4-postgres || true
