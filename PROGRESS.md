@@ -434,3 +434,15 @@ This section supersedes earlier status snapshots in this file where they describ
 - The 91000 preflight correction is merged in PR #150 (merge commit 54bf9d7102994b17f0133adef5c70e69031f36c7).
 
 Next gates: reconcile the six Production migration-history entries with the Supabase CLI (history-only repair; do not rerun SQL), then resolve Prototype baseline drift before applying the migration set and running live F10/B4 tests. Keep Production data/schema unchanged during validation.
+
+
+## Phase 0 live audit — 2026-12-29
+
+- Completed a fresh read-only audit against main commit `ad9885b82fe1ac3228aae1a87ba08410f6b3289d`, Production `ocqpfbkuiomzhbxxvemi`, and Prototype `blvbymxdxibippjitkhh`. No database writes were made.
+- Production contains the structural effects of all six December F10/B4 migrations, but none of their versions is present in its 11-entry remote migration ledger. The correct next step is a six-version **history-only** CLI repair; do not rerun SQL. Exact interactive instructions and evidence are in [NAVAREA Phase 0 Live Audit](docs/NAVAREA_PHASE0_AUDIT_20261229.md).
+- Prototype is ACTIVE_HEALTHY but not aligned: no `is_admin()`, F10 revision queue or reversal fields; F10 guard absent; unverified-spatial view absent; three existing warning views are not security-invoker. Do not run the December migrations directly until the prerequisites are addressed.
+- Current main Unit Tests, F10 PostGIS regression and B4 PostGIS integration runs passed. These are disposable CI results, not live Supabase E2E tests.
+- Scheduled all-region run #52473692170 failed because the NAVAREA IX source returned HTTP 503; its feed was blocked and the cancellation guard retained existing warnings. NAVAREA XIX had two unresolved cancellation targets in audit-only mode; no cross-reference cancellations were applied.
+- Production and Prototype Supabase advisor findings, current row counts, backup-restore prerequisite, and the Phase 1 human action are recorded in the audit report.
+
+**Phase 0:** Agent read-only baseline complete. **Phase 1:** awaiting human execution of the six-version Production migration-history repair.
