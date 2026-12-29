@@ -316,3 +316,41 @@ This is a pre-existing source-registry compatibility/access discrepancy outside 
 - Frontend type-check and production build in run #823 passed.
 - B4 PostGIS integration run #47 on the same branch head passed.
 - The only changes after the previously recorded run #820/#42 were documentation and PR metadata updates; no SQL or application behavior changed.
+
+
+---
+
+## 8. Implementation merge status — 2026-12-29
+
+The implementation PR sequence is complete. This section supersedes earlier plan text that says PR #146 is still Draft/open or that PR #143 remains untouched/open.
+
+| Order | PR | Implementation | Merge commit |
+|---:|---|---|---|
+| 1 | [#143](https://github.com/alfredpanakkal/Helm.Warning.Backend/pull/143) | Backup reliability and read-only release-drift audit | `5b14e184d23694e572b8827b4e5a2b641ea76cf3` |
+| 2 | [#148](https://github.com/alfredpanakkal/Helm.Warning.Backend/pull/148) | NAVAREA cancellation shorthand parser fix | `df0660a0ac63ec116a730a88618b83dfd3c78a46` |
+| 3 | [#147](https://github.com/alfredpanakkal/Helm.Warning.Backend/pull/147) | F10 admin-managed warning protection | `d2255deda6f7537b61ec45443f47c9e17255121b` |
+| 4 | [#146](https://github.com/alfredpanakkal/Helm.Warning.Backend/pull/146) | B4 completion and additive security/view/Realtime migrations | `e339b7a046bf43120e0651f8d696e79cabbd6a2d` |
+
+All four PRs were merged serially using squash merges. Their PR-head unit/PostGIS workflows passed as recorded in `PROGRESS.md`. This establishes implementation integration only; it does not establish live Supabase deployment or Production readiness.
+
+### Updated completion assessment
+
+- **Implementation and disposable regression coverage:** merged; the recorded PR-head Unit Tests, F10 PostGIS and B4 PostGIS workflows passed.
+- **Parser correction:** merged separately in #148, keeping parser changes isolated from B4.
+- **F10/B4 migration ordering:** preserved in the merged code. Apply the two F10 migrations first, followed by the B4 replacement migration and then its additive security/view/Realtime migrations, subject to the migration-ledger review and approved rollout.
+- **Prototype validation:** remains gated until an active, explicitly approved Prototype environment and credentials are available. Do not restore/create a project without explicit approval and cost review.
+- **Production migration-ledger reconciliation:** remains incomplete. Map legacy filenames and investigate repository versions absent from the live ledger; schema presence alone is insufficient evidence to repair history.
+- **Production rollout:** not performed. No Production SQL, DDL/DML, grants, RLS, Realtime publication, warning/geometry data, or migration-ledger writes were made during PR merging.
+- **Backup restore:** #143's actual database dump/restore test remains unverified because the PR notes that the `SUPABASE_DB_URL`-gated step had not run.
+- **Post-merge CI/deployment:** must be checked on the resulting `main` commit before release readiness is declared.
+
+### Remaining execution sequence
+
+1. Inspect the current merged `main` migration directory and live Production migration ledger read-only.
+2. Produce an evidence-backed mapping for legacy 8-digit migrations and the previously identified missing 14-digit versions. Do not mark a version applied solely because its schema objects exist.
+3. Validate the complete F10 → B4 migration sequence in an approved active Prototype, including auth, RLS, view grants, Realtime and lifecycle behavior.
+4. Run the #143 database dump/restore workflow with the required secret configured, confirming that the disposable restore is actually executed.
+5. Review the final Production rollout SQL and rollback/verification steps. Request explicit approval before any Production mutation.
+6. After an approved rollout, verify migration history, installed function definitions, access contracts, Realtime membership and warning/geometry invariants. Keep Production release status separate from GitHub merge status.
+
+**Current plan state:** implementation PRs merged; validation and rollout phases remain gated. Do not mark the overall plan or Production release complete until the outstanding gates above have evidence.
