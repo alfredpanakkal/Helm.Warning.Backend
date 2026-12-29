@@ -294,3 +294,17 @@ The earlier Production-status statement above is a historical snapshot and is su
 - The connected Prototype project is now active, but read-only checks show it lacks public.is_admin(), the F10 source-revision/reversal objects, and the updated F10/B4 upsert implementation. Prototype validation remains blocked pending baseline alignment.
 
 PR #150 corrected the 91000 preflight in GitHub and is merged. This addendum records verification only; it does not authorize further Production changes.
+
+
+## Superseding ledger-reconciliation addendum — 2026-12-29
+
+The earlier F10-only rollout instructions above describe the original staged deployment. A fresh read-only audit now confirms that the schema effects of **all six** December F10/B4 migrations are already present in Production, while all six corresponding versions are absent from the remote migration ledger. Therefore, do not execute the SQL files again. After reviewing the evidence in [NAVAREA Phase 0 Live Audit](NAVAREA_PHASE0_AUDIT_20261229.md), reconcile only these six history entries with the interactive Supabase CLI v3 command:
+
+```bash
+supabase migration repair \
+  20261227070000 20261227080000 20261227090000 \
+  20261227090500 20261227091000 20261227092000 \
+  --status applied --remote=ocqpfbkuiomzhbxxvemi
+```
+
+This is a migration-history-only operation; it does not execute SQL. Use the repository's documented CLI v3.8.0, review the confirmation prompt, and verify the result with `supabase migration list --remote=ocqpfbkuiomzhbxxvemi`. Do not run `db push`, `migration up`, or any of the six SQL files against Production. No other legacy migration versions are included in this repair.
