@@ -81,7 +81,7 @@ Its ledger contains 12 older migration records through the 2026-11-12 baseline. 
 - Realtime already includes `nav_warnings` and `nav_warning_geometries`.
 - The PostgREST `spatial_ref_sys` pre-request guard is absent.
 
-Prototype security advisors currently flag RLS-disabled `spatial_ref_sys` and three SECURITY DEFINER warning views as critical. The project is active, but it is **not yet a valid F10/B4 live-validation target**. Applying the six December migrations directly would be premature: the missing unverified view and `is_admin()` helper are explicit prerequisites of the later view/access migration.
+At the Phase 0 baseline, Prototype security advisors flagged RLS-disabled `spatial_ref_sys` and three SECURITY DEFINER warning views as critical. The project was active but **not yet a valid F10/B4 live-validation target**. Applying the December F10/B4 migration set directly would have been premature: the missing unverified view and `is_admin()` helper were explicit prerequisites of the later view/access migration. Phase 2 below records the completed alignment.
 
 No Prototype changes were made.
 
@@ -98,7 +98,7 @@ This is an upstream availability/manual-ingest issue, not evidence of an F10/B4 
 
 ## 5. Phase 1 — Production migration-ledger reconciliation
 
-The current Production schema effects are present, while the six corresponding history rows are absent. The correct operation is **history-only repair**, not rerunning migration SQL.
+The current Production schema effects are present, while all ten corresponding history rows are absent. The correct operation is **history-only repair**, not rerunning migration SQL.
 
 The Supabase CLI v3 reference confirms that `migration repair` inserts migration-history records and does not execute the migration SQL: [Supabase CLI — migration repair](https://supabase.com/docs/reference/cli/supabase-migration-repair). CLI v3 requires an explicit `--remote=<project-ref>` for hosted targets and prompts for confirmation by default.
 
@@ -133,11 +133,11 @@ supabase migration repair \
 supabase migration list --remote=ocqpfbkuiomzhbxxvemi
 ```
 
-Review the CLI's confirmation prompt before accepting. Do **not** add `--yes` for this interactive run. Do not run `db push`, `migration up`, or any SQL migration file. The six copies under `supabase/migrations` are temporary CLI staging files; do not commit duplicate migration files. After the repair and verification, remove those temporary copies if they are not part of the repository's established migration layout.
+Review the CLI's confirmation prompt before accepting. Do **not** add `--yes` for this interactive run. Do not run `db push`, `migration up`, or any SQL migration file. The ten copies under `supabase/migrations` are temporary CLI staging files; do not commit duplicate migration files. After the repair and verification, remove those temporary copies if they are not part of the repository's established migration layout.
 
-Expected result: all ten versions appear in the remote history. Existing legacy remote-only versions are not part of this six-version repair and must not be altered as part of this step.
+Expected result: all ten versions appear in the remote history. Existing legacy remote-only versions are not part of this ten-version repair and must not be altered as part of this step.
 
-**Agent work completed for Phase 1:** verified the six schema effects, verified the six missing ledger versions, checked the CLI v3 repair semantics against current Supabase documentation, and prepared the exact interactive command.
+**Agent work completed for Phase 1:** verified all ten schema effects, verified the ten missing ledger versions, checked the CLI v3 repair semantics against current Supabase documentation, and prepared the exact interactive command.
 
 **Human action to close Phase 1:** execute the history-only repair and send back the before/after `supabase migration list` output. No Production schema or warning data should change.
 
