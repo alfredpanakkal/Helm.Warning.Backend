@@ -354,3 +354,15 @@ All four PRs were merged serially using squash merges. Their PR-head unit/PostGI
 6. After an approved rollout, verify migration history, installed function definitions, access contracts, Realtime membership and warning/geometry invariants. Keep Production release status separate from GitHub merge status.
 
 **Current plan state:** implementation PRs merged; validation and rollout phases remain gated. Do not mark the overall plan or Production release complete until the outstanding gates above have evidence.
+
+## Current live-state addendum — 2026-12-29
+
+This addendum supersedes earlier references in this plan to Production being unchanged and the connected Prototype being inactive.
+
+- Production ocqpfbkuiomzhbxxvemi is ACTIVE_HEALTHY. Read-only structural verification confirms the six F10/B4 migration effects are present.
+- The six corresponding versions (20261227070000, 20261227080000, 20261227090000, 20261227090500, 20261227091000, 20261227092000) are absent from the remote migration ledger. Reconcile the ledger with the supported Supabase CLI history-repair command only; do not reapply SQL.
+- Prototype blvbymxdxibippjitkhh is ACTIVE_HEALTHY, but it is not aligned with the Production baseline: public.is_admin(), F10 source-revision/reversal objects, and the F10/B4 upsert changes are absent. No Prototype writes were made during this recheck.
+- Disposable Unit Tests #906, F10 PostGIS #61, and B4 PostGIS #122 passed. Live Prototype auth/RLS/view/Realtime and lifecycle tests remain outstanding.
+- PR #150 merged the corrected 91000 preflight (merge commit 54bf9d7102994b17f0133adef5c70e69031f36c7).
+
+Current sequence: (1) reconcile the six Production ledger versions without executing migration SQL; (2) align Prototype baseline and verify its admin authorization contract; (3) apply/validate F10 then B4 in Prototype; (4) run live auth/RLS/view/Realtime and F10/B4 lifecycle tests; (5) perform any further Production action only with separate explicit approval.
