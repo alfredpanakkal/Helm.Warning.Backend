@@ -421,3 +421,16 @@ Required database migration order remains:
 - Prototype validation: **still gated**.
 - Backup database restore verification: **outstanding**.
 - Production readiness: **not yet declared**.
+
+## Live Supabase recheck — 2026-12-29
+
+This section supersedes earlier status snapshots in this file where they describe Production as unchanged or the connected Prototype as inactive.
+
+- Production (ocqpfbkuiomzhbxxvemi) is ACTIVE_HEALTHY.
+- The six migration effects from 20261227070000 through 20261227092000 were verified structurally in Production. Checks covered the F10 source-revision queue and reversal metadata, protected upsert logic, B4 partial-geometry preservation, security-invoker views, review-queue grants, and Realtime publication membership.
+- Migration history is not reconciled: the remote migration list does not contain any of those six versions. No SQL was rerun and no migration-ledger repair was performed during this recheck.
+- Prototype (blvbymxdxibippjitkhh) is now ACTIVE_HEALTHY, but is not yet a valid F10/B4 validation target. Read-only checks found public.is_admin() and the F10 source-revision/reversal objects are absent, and the installed upsert function lacks the F10/B4 changes. No Prototype schema changes were made.
+- Disposable CI is green: Unit Tests #906, F10 PostGIS regression #61, and B4 PostGIS integration #122. These are not live Supabase auth/Realtime or Prototype regression results.
+- The 91000 preflight correction is merged in PR #150 (merge commit 54bf9d7102994b17f0133adef5c70e69031f36c7).
+
+Next gates: reconcile the six Production migration-history entries with the Supabase CLI (history-only repair; do not rerun SQL), then resolve Prototype baseline drift before applying the migration set and running live F10/B4 tests. Keep Production data/schema unchanged during validation.
