@@ -179,3 +179,6 @@ A rollback-only live regression tested F10 admin protection, snapshot-absence re
 The original general internal ACL migration was not applied; the safe Prototype-specific replacement is versioned in this branch. GitHub Unit/F10/B4 checks for the updated draft PR are still running at the time of this update.
 
 **Phase 2 complete on the agent side.** Phase 1 Production ledger reconciliation remains a human gate. Production was not modified.
+
+
+The 15 Prototype-generated ledger versions are mapped to their source SQL in [`PROTOTYPE_MIGRATION_LEDGER_MAP.md`](PROTOTYPE_MIGRATION_LEDGER_MAP.md). The migration action generated remote timestamps distinct from the original source-file prefixes. The mapping is retained for traceability; do not replay the Prototype set against Production.
