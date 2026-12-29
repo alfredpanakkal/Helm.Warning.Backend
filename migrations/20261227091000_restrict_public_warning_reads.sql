@@ -16,9 +16,10 @@ BEGIN
         RAISE EXCEPTION 'nav_warnings_review_queue is missing';
     END IF;
 
-    IF NOT has_table_privilege('anon', 'public.nav_warnings_review_queue', 'SELECT')
-       OR NOT has_table_privilege('authenticated', 'public.nav_warnings_review_queue', 'SELECT') THEN
-        RAISE EXCEPTION 'Expected pre-existing review-queue grants are missing';
+    -- Production may already have revoked anon access before this migration.
+    -- Authenticated SELECT is the only pre-existing grant required here.
+    IF NOT has_table_privilege('authenticated', 'public.nav_warnings_review_queue', 'SELECT') THEN
+        RAISE EXCEPTION 'Expected authenticated review-queue grant is missing';
     END IF;
 
     IF NOT has_table_privilege('anon', 'public.nav_warnings_unverified_spatial', 'SELECT')
