@@ -27,10 +27,14 @@ No Production or Prototype SQL writes, migration applications, migration repairs
 
 ### Migration ledger
 
-The live ledger contains 11 versions and currently ends at `20261120150000`. It does not contain these six December migration versions:
+The live ledger contains 11 versions and currently ends at `20261120150000`. It is missing ten repository migration versions whose schema effects were independently verified in Production:
 
 | Version | Migration |
 |---|---|
+| `20261120170000` | `harden_internal_table_privileges` |
+| `20261120180000` | `harden_remaining_public_views` |
+| `20261120190000` | `fix_spatial_ref_sys_api_guard_response` |
+| `20261215150000` | `route_warning_spatial_search` |
 | `20261227070000` | `f10_source_revision_review_queue` |
 | `20261227080000` | `f10_protect_admin_managed_warnings` |
 | `20261227090000` | `b4_atomic_geometry_replacement` |
@@ -40,7 +44,7 @@ The live ledger contains 11 versions and currently ends at `20261120150000`. It 
 
 ### Schema-effect verification
 
-The six migration effects were independently checked against live Production metadata and function/view definitions:
+The ten missing migration effects were independently checked against live Production metadata and function/view definitions:
 
 - The private `nav_warning_source_revisions` table exists, has RLS enabled and its pending index; anon/authenticated have no table access, while service_role has the required access.
 - All four cancellation-reversal fields exist on `nav_warning_cancellations`.
@@ -106,6 +110,10 @@ Run from a trusted local checkout after confirming the CLI version is 3.8.0 (the
 supabase --version
 
 mkdir -p supabase/migrations
+cp migrations/20261120170000_harden_internal_table_privileges.sql supabase/migrations/
+cp migrations/20261120180000_harden_remaining_public_views.sql supabase/migrations/
+cp migrations/20261120190000_fix_spatial_ref_sys_api_guard_response.sql supabase/migrations/
+cp migrations/20261215150000_route_warning_spatial_search.sql supabase/migrations/
 cp migrations/20261227070000_f10_source_revision_review_queue.sql supabase/migrations/
 cp migrations/20261227080000_f10_protect_admin_managed_warnings.sql supabase/migrations/
 cp migrations/20261227090000_b4_atomic_geometry_replacement.sql supabase/migrations/
@@ -116,6 +124,7 @@ cp migrations/20261227092000_publish_warning_realtime.sql supabase/migrations/
 supabase migration list --remote=ocqpfbkuiomzhbxxvemi
 
 supabase migration repair \
+  20261120170000 20261120180000 20261120190000 20261215150000 \
   20261227070000 20261227080000 20261227090000 \
   20261227090500 20261227091000 20261227092000 \
   --status applied \
@@ -126,7 +135,7 @@ supabase migration list --remote=ocqpfbkuiomzhbxxvemi
 
 Review the CLI's confirmation prompt before accepting. Do **not** add `--yes` for this interactive run. Do not run `db push`, `migration up`, or any SQL migration file. The six copies under `supabase/migrations` are temporary CLI staging files; do not commit duplicate migration files. After the repair and verification, remove those temporary copies if they are not part of the repository's established migration layout.
 
-Expected result: the six versions appear in the remote history. Existing legacy remote-only versions are not part of this six-version repair and must not be altered as part of this step.
+Expected result: all ten versions appear in the remote history. Existing legacy remote-only versions are not part of this six-version repair and must not be altered as part of this step.
 
 **Agent work completed for Phase 1:** verified the six schema effects, verified the six missing ledger versions, checked the CLI v3 repair semantics against current Supabase documentation, and prepared the exact interactive command.
 
