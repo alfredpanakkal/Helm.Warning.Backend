@@ -150,3 +150,32 @@ Then validate migration prerequisites and order in a disposable or approved Prot
 - [ ] Final Production release review is completed under separate explicit approval.
 
 **Phase 0 result:** complete. **Overall release:** not yet complete.
+
+
+## Phase 2 — Prototype alignment update (2026-12-29)
+
+The earlier Prototype gap list has now been addressed on the connected Prototype project `blvbymxdxibippjitkhh` using additive Supabase migrations. Fifteen migrations were applied and recorded in the Prototype migration ledger. The six F10/B4 migrations were applied in dependency order after adding the missing severity/view and admin-helper prerequisites.
+
+### Applied migration names
+
+`warning_severity_contract`, `audited_severity_backfill`, `route_warning_spatial_search`, `spatial_ref_sys_api_write_guard`, `fix_spatial_ref_sys_api_guard_response`, `harden_remaining_public_views`, `is_admin_helper`, `f10_source_revision_review_queue`, `f10_protect_admin_managed_warnings`, `b4_atomic_geometry_replacement`, `security_invoker_warning_views`, `restrict_public_warning_reads`, `publish_warning_realtime`, `prototype_internal_acl_alignment`, and `align_prototype_rpc_execute_grants`.
+
+The first attempt to apply the repository's general internal-table ACL migration failed because Prototype does not have the optional `public.pipeline_runs` table. Its transaction rolled back. A Prototype-safe additive migration was authored to skip absent optional tables; that migration succeeded. No table was created just to satisfy the old migration.
+
+### Verified live state
+
+- 1 warning and 1 geometry remain; no audit, cancellation, or revision rows were added by the alignment.
+- F10 source revision queue exists, is RLS-enabled, and is service-role-only.
+- All four reversal columns exist.
+- The installed upsert function contains F10 admin/terminal-state protections and the B4 partial-invalid-geometry preservation path.
+- All four warning views are security-invoker. Anonymous review-queue access is revoked; authenticated/service-role access remains. Public active/archive/unverified view access remains.
+- The existing admin-write trigger remains attached. Direct execution of the upsert RPC and trigger function is restricted to service_role, matching Production's upsert execution boundary.
+- Warning and geometry tables remain in Realtime; the existing manual-ingest queue publication remains. Private revision/audit tables are not published.
+- The authenticator role has the PostgREST `private.block_spatial_ref_sys_writes` pre-request hook.
+- Security advisor still reports the pre-existing RLS-disabled PostGIS `spatial_ref_sys` table. No RLS change was made to this Supabase-managed extension table.
+
+A rollback-only live regression tested F10 admin protection, snapshot-absence reopening, explicit cancellation terminality, genuine validity extension, expired warning without extension, B4 partial replacement preservation, and successful geometry replacement. The transaction rolled back and left no test rows.
+
+The original general internal ACL migration was not applied; the safe Prototype-specific replacement is versioned in this branch. GitHub Unit/F10/B4 checks for the updated draft PR are still running at the time of this update.
+
+**Phase 2 complete on the agent side.** Phase 1 Production ledger reconciliation remains a human gate. Production was not modified.
