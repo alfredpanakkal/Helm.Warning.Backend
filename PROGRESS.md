@@ -482,3 +482,5 @@ The Supabase security advisor now reports only the existing critical `spatial_re
 **Phase 2:** Prototype schema alignment and rollback-only live lifecycle/geometry validation complete. The GitHub Unit, F10 and B4 workflows for the updated draft PR are still running; record their final conclusions before closing the code-verification gate.
 
 **Phase 1 remains open:** Production migration ledger still has the six December schema-effect versions absent. No Production repair or DDL/DML has been executed. The six-version history-only repair remains a human action documented above.
+
+- Added `docs/PROTOTYPE_MIGRATION_LEDGER_MAP.md` to map the 15 Prototype-generated ledger versions to their exact source SQL. Prototype-specific RPC grant migration is explicitly excluded from Production execution.
