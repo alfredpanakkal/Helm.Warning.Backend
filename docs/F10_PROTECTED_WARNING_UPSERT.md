@@ -282,3 +282,15 @@ The F10 PostGIS regression workflow #56 and Unit Tests workflow #898 passed on t
 The deployment order in this document remains authoritative: apply F10 migrations `20261227070000` and `20261227080000` together in one transaction; only after that, and after the separate migration-ledger and Prototype gates are cleared, consider B4 migration `20261227090000` and its additive migrations. Do not use `supabase db push` or `supabase migration up` for the F10 hotfix. Explicit Production approval is still required.
 
 Outstanding validation includes the live Prototype access/Realtime checks, evidence-backed migration-ledger reconciliation, and #143's optional real database dump/restore test. Merged implementation must not be described as deployed or production-ready until those checks are complete.
+
+## Live-state addendum — 2026-12-29
+
+The earlier Production-status statement above is a historical snapshot and is superseded by this read-only recheck:
+
+- Production project ocqpfbkuiomzhbxxvemi is ACTIVE_HEALTHY.
+- The six migration effects (F10 source-revision queue, protected upsert/reversal behavior, B4 atomic geometry preservation, security-invoker views, review-queue access, and Realtime publication) are structurally present in Production.
+- The six corresponding versions (20261227070000, 20261227080000, 20261227090000, 20261227090500, 20261227091000, 20261227092000) are still absent from the remote migration ledger. Reconcile them with supabase migration repair; do not rerun their SQL.
+- No live Production lifecycle regression test was run. The F10 and B4 PostGIS CI workflows passed against disposable fixtures only.
+- The connected Prototype project is now active, but read-only checks show it lacks public.is_admin(), the F10 source-revision/reversal objects, and the updated F10/B4 upsert implementation. Prototype validation remains blocked pending baseline alignment.
+
+PR #150 corrected the 91000 preflight in GitHub and is merged. This addendum records verification only; it does not authorize further Production changes.
