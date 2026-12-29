@@ -1,0 +1,56 @@
+name: F10 PostGIS regression
+# Disposable schema regression includes terminal-status and cancellation reversal assertions.
+# This branch also runs the test on every review-branch push.
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main, fix/f10-protect-admin-managed-warnings]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  f10-postgis:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up pinned Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: 3.8.0
+      - name: Verify Supabase CLI version and project config
+        run: |
+          test "$(supabase --version)" = "3.8.0"
+          supabase config validate
+      - name: Start disposable PostgreSQL 17/PostGIS
+        run: |
+          docker run --detach --name f10-postgres \
+            --env POSTGRES_PASSWORD=postgres \
+            --env POSTGRES_DB=postgres \
+            --publish 5432:5432 \
+            postgis/postgis:17-3.7
+          for attempt in $(seq 1 30); do
+            if docker exec f10-postgres pg_isready -U postgres -d postgres; then
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "PostgreSQL/PostGIS did not become ready" >&2
+          exit 1
+      - name: Apply F10 to disposable schema and run regression assertions
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: 5432
+          PGUSER: postgres
+          PGDATABASE: postgres
+          PGPASSWORD: postgres
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -f tests/sql/f10_bootstrap.sql
+          psql -X --single-transaction -v ON_ERROR_STOP=1 -f migrations/20261227070000_f10_source_revision_review_queue.sql -f migrations/20261227080000_f10_protect_admin_managed_warnings.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/sql/f10_assertions.sql
+      - name: Stop disposable database
+        if: always()
+        run: docker rm -f f10-postgres || true
