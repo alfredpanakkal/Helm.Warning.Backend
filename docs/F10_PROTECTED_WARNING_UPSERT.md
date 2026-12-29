@@ -267,3 +267,18 @@ The rollout verification must explicitly exercise the lifecycle contract on the 
 
 
 Disposable fixture note: the production-shaped warning schema requires both `source_id` and `raw_text`. Lifecycle regression fixtures supply these fields explicitly so the test exercises the actual Production NOT NULL contract rather than a relaxed test schema.
+
+
+---
+
+## Implementation merge status — 2026-12-29
+
+The F10 implementation is merged to backend `main` through [PR #147](https://github.com/alfredpanakkal/Helm.Warning.Backend/pull/147), squash merge commit `d2255deda6f7537b61ec45443f47c9e17255121b`. The later B4 replacement migration was merged through [PR #146](https://github.com/alfredpanakkal/Helm.Warning.Backend/pull/146), squash merge commit `e339b7a046bf43120e0651f8d696e79cabbd6a2d`.
+
+The F10 PostGIS regression workflow #56 and Unit Tests workflow #898 passed on the F10 PR head. The B4 PostGIS integration workflow #118 and Unit Tests workflow #899 passed on the B4 PR head. These are disposable CI validations, not live Supabase deployment evidence.
+
+**Production status remains unchanged:** no F10 or B4 SQL was applied to Production, no migration-history entries were repaired, and no warning/geometry data, grants, RLS policies or Realtime publication settings were changed during the merge.
+
+The deployment order in this document remains authoritative: apply F10 migrations `20261227070000` and `20261227080000` together in one transaction; only after that, and after the separate migration-ledger and Prototype gates are cleared, consider B4 migration `20261227090000` and its additive migrations. Do not use `supabase db push` or `supabase migration up` for the F10 hotfix. Explicit Production approval is still required.
+
+Outstanding validation includes the live Prototype access/Realtime checks, evidence-backed migration-ledger reconciliation, and #143's optional real database dump/restore test. Merged implementation must not be described as deployed or production-ready until those checks are complete.
