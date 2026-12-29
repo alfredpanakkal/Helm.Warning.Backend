@@ -484,3 +484,12 @@ The Supabase security advisor now reports only the existing critical `spatial_re
 **Phase 1 remains open:** Production migration ledger still has the six December schema-effect versions absent. No Production repair or DDL/DML has been executed. The six-version history-only repair remains a human action documented above.
 
 - Added `docs/PROTOTYPE_MIGRATION_LEDGER_MAP.md` to map the 15 Prototype-generated ledger versions to their exact source SQL. Prototype-specific RPC grant migration is explicitly excluded from Production execution.
+
+
+### Production migration-ledger correction — 2026-12-29
+
+A further read-only Production check confirms **ten**, not six, 14-digit repository migration versions are absent from the 11-entry remote ledger. The four additional versions are `20261120170000`, `20261120180000`, `20261120190000`, and `20261215150000`. Their live effects were verified: internal-table API grants, archive/unverified view invoker options, the final PostgREST SRID guard response definition, and the route-warning RPC. The six F10/B4 versions were also verified.
+
+The Phase 1 human repair command in `docs/NAVAREA_PHASE0_AUDIT_20261229.md` now stages and repairs all ten verified versions as history-only. Do not run their SQL files against Production. The earlier six-version command in this log is superseded by the ten-version command in that audit report.
+
+**Production remains untouched.** Legacy ledger entries from September/October remain mapped to historical migrations and are not part of this ten-version repair.
