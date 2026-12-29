@@ -191,3 +191,8 @@ The original general internal ACL migration was not applied; the safe Prototype-
 
 
 The 15 Prototype-generated ledger versions are mapped to their source SQL in [`PROTOTYPE_MIGRATION_LEDGER_MAP.md`](PROTOTYPE_MIGRATION_LEDGER_MAP.md). The migration action generated remote timestamps distinct from the original source-file prefixes. The mapping is retained for traceability; do not replay the Prototype set against Production.
+
+
+### PR #152 CI completion
+
+All four checks passed on PR head `ab690fdbd2d4b7de1cdb6347f10a74864e09cb6c`: Unit Tests, frontend type-check/production build, F10 PostGIS regression, and B4 PostGIS integration. The PR remains draft and unmerged; Production ledger reconciliation is still a human gate.
