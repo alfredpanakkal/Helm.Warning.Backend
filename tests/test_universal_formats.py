@@ -79,6 +79,45 @@ class TestCancelRefNeverSplitsBlock(unittest.TestCase):
                          [{"number": "100", "year": "26"}])
 
 
+
+class TestShorthandCancellationReferences(unittest.TestCase):
+    def test_universal_parser_extracts_and_separated_siblings(self):
+        from scripts.navarea_universal_parser import _extract_cross_refs
+        cfg = _region_config("ix")
+        refs = _extract_cross_refs(
+            "NAVAREA IX 451/26\n"
+            "CANCEL NAVAREA IX 444/26 AND 445/26\n"
+            "CANCEL NAVAREA IX 271/26, 420/26 AND THIS MSG",
+            cfg,
+        )
+        self.assertEqual(refs, [
+            {"number": "444", "year": "26"},
+            {"number": "445", "year": "26"},
+            {"number": "271", "year": "26"},
+            {"number": "420", "year": "26"},
+        ])
+
+
+    def test_all_shorthand_shapes_seen_in_production_corpus(self):
+        from scripts.navarea_universal_parser import _extract_cross_refs
+        cfg = _region_config("ix")
+        samples = [
+            ("CANCEL NAVAREA IX 271/26, 420/26 AND THIS MSG",
+             [("271", "26"), ("420", "26")]),
+            ("CANCEL NAVAREA IX 559/25,\n032/26 AND THIS MSG",
+             [("559", "25"), ("032", "26")]),
+            ("CANCEL NAVAREA IX 288/24, 246/25,\n375/25, 439/25 AND THIS MSG",
+             [("288", "24"), ("246", "25"), ("375", "25"), ("439", "25")]),
+            ("CANCEL NAVAREA IX 147/25, 280/25 AND 332/25",
+             [("147", "25"), ("280", "25"), ("332", "25")]),
+            ("CANCEL NAVAREA IX 373/26,\n403/26, 404/26 AND THIS MSG",
+             [("373", "26"), ("403", "26"), ("404", "26")]),
+        ]
+        for raw, expected in samples:
+            with self.subTest(raw=raw):
+                refs = _extract_cross_refs(raw, cfg)
+                self.assertEqual([(r["number"], r["year"]) for r in refs], expected)
+
 class TestRegionIIFixture(unittest.TestCase):
     def test_parse(self):
         parsed = parse_bulletin_text(fixture("navarea_ii_sample.txt"), "ii")
