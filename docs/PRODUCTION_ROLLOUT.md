@@ -154,3 +154,28 @@ Read-only verification confirmed the function exists, required EXECUTE/USAGE gra
 - The Security Advisor will continue to report RLS disabled on `spatial_ref_sys` and PostGIS installed in `public`.
 - The matching repository migration is `migrations/20261120_spatial_ref_sys_api_write_guard.sql`. It is idempotent for this hook and fails rather than silently replacing a different pre-request hook.
 - Do not reapply the direct-revoke migration from PR #127 as a Production fix. Do not claim that the underlying PostgreSQL ACLs are read-only.
+
+
+---
+
+## 8. NAVAREA B4/F10 implementation merge status — 2026-12-29
+
+The current implementation PRs are merged to backend `main`:
+
+- #143 — backup reliability and migration-ledger audit.
+- #148 — cancellation shorthand parser correction.
+- #147 — F10 protected-warning upsert and private source-revision inbox.
+- #146 — B4 atomic geometry replacement and additive view/security/Realtime migrations.
+
+See [`PROGRESS.md`](../PROGRESS.md) for merge commit SHAs and PR-head CI evidence, and [`NAVAREA_B4_COMPLETION_PLAN.md`](NAVAREA_B4_COMPLETION_PLAN.md) for the remaining release gates.
+
+**This is not a Production deployment record.** No F10/B4 migrations or migration-history repairs were performed in Production as part of these GitHub merges. The earlier Production findings in this file are historical snapshots; they must not be treated as a fresh post-merge database audit.
+
+Before any Production rollout:
+1. Refresh the live Production migration ledger and reconcile legacy/missing version mappings with evidence.
+2. Validate the complete F10 → B4 migration sequence in an active, approved Prototype.
+3. Verify the #143 database dump/restore workflow actually executes against a disposable restore target.
+4. Review and obtain explicit approval for the exact Production migration transaction and rollout window.
+5. Apply only the approved migration set in the documented order, then verify function definitions, migration history, RLS/grants, view access, Realtime membership and warning/geometry invariants.
+
+Do not use `supabase db push` or `supabase migration up` for the F10 hotfix. Keep implementation merge status, Prototype validation, Production migration status and operational ingestion health as separate release signals.
