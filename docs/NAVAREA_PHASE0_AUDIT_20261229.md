@@ -1,0 +1,152 @@
+# NAVAREA Phase 0 — Live Baseline Audit
+
+**Audit date:** 2026-12-29  
+**Repository:** [alfredpanakkal/Helm.Warning.Backend](https://github.com/alfredpanakkal/Helm.Warning.Backend)  
+**Audited main commit:** `ad9885b82fe1ac3228aae1a87ba08410f6b3289d`  
+**Scope:** Read-only GitHub, Production Supabase, Prototype Supabase, CI, and security-advisor review.
+
+## Safety statement
+
+No Production or Prototype SQL writes, migration applications, migration repairs, warning updates, geometry updates, or Realtime changes were performed during this audit. The database queries were read-only. No Production fixture rows were created.
+
+## 1. Repository and CI baseline
+
+- `main` is the default branch at `ad9885b82fe1ac3228aae1a87ba08410f6b3289d`.
+- There are **zero open pull requests**.
+- PRs #143, #146, #147, #148, #150 and #151 are merged. PR #145 is closed and was not merged.
+- Current main-commit CI:
+  - [Unit Tests #52462917951](https://github.com/alfredpanakkal/Helm.Warning.Backend/actions/runs/52462917951) — success.
+  - [F10 PostGIS regression #52462916107](https://github.com/alfredpanakkal/Helm.Warning.Backend/actions/runs/52462916107) — success.
+  - [B4 PostGIS integration #52462916048](https://github.com/alfredpanakkal/Helm.Warning.Backend/actions/runs/52462916048) — success.
+- These are disposable CI results. They do not constitute live Supabase lifecycle, Auth/RLS, or Realtime delivery tests.
+
+## 2. Production baseline
+
+**Project:** `ocqpfbkuiomzhbxxvemi` — NAVAREA PRODUCTION  
+**Status:** `ACTIVE_HEALTHY`; PostgreSQL 17.6.1.
+
+### Migration ledger
+
+The live ledger contains 11 versions and currently ends at `20261120150000`. It does not contain these six December migration versions:
+
+| Version | Migration |
+|---|---|
+| `20261227070000` | `f10_source_revision_review_queue` |
+| `20261227080000` | `f10_protect_admin_managed_warnings` |
+| `20261227090000` | `b4_atomic_geometry_replacement` |
+| `20261227090500` | `security_invoker_warning_views` |
+| `20261227091000` | `restrict_public_warning_reads` |
+| `20261227092000` | `publish_warning_realtime` |
+
+### Schema-effect verification
+
+The six migration effects were independently checked against live Production metadata and function/view definitions:
+
+- The private `nav_warning_source_revisions` table exists, has RLS enabled and its pending index; anon/authenticated have no table access, while service_role has the required access.
+- All four cancellation-reversal fields exist on `nav_warning_cancellations`.
+- `upsert_nav_warning(jsonb)` contains the F10 private revision-queue path, admin/superseded protection, the snapshot-absence reopening condition, and the expired-warning validity-extension condition. The live definition also retains the B4 geometry-preservation path.
+- All four public warning views use `security_invoker=true`.
+- The review queue denies anon access, retains authenticated/service_role SELECT, and contains the admin predicate.
+- Realtime contains `nav_warnings` and `nav_warning_geometries`; it excludes the private revision queue and warning audit table.
+- `public.is_admin()` exists; authenticated and service_role can execute it, anon cannot. Its current body checks the server-controlled JWT `app_metadata.role = 'admin'`.
+- The `authenticator` role has the PostgREST pre-request hook `private.block_spatial_ref_sys_writes`.
+
+**Current counts (read-only snapshot):** 1,607 warning rows; 3,859 geometry rows; 0 pending source-revision rows.
+
+### Production security-advisor findings
+
+- Critical lint remains for `public.spatial_ref_sys` because RLS is disabled. Its Supabase-managed ownership prevents the ordinary ACL revocation path. The configured PostgREST pre-request hook blocks Data API writes from anon/authenticated roles; it is API-layer protection, not a substitute for PostgreSQL RLS or a guard against privileged direct database connections.
+- Warnings remain for exposed SECURITY DEFINER functions, PostGIS installed in `public`, and disabled leaked-password protection. The authenticated `is_admin()` execution finding is an intentional dependency of the protected review-queue view, but its authorization contract should remain reviewed.
+- Informational RLS-without-policy findings exist on internal tables; do not add policies or enable/disable RLS mechanically without checking grants and intended service-role access.
+
+No security-advisor remediation was applied.
+
+## 3. Prototype baseline
+
+**Project:** `blvbymxdxibippjitkhh` — NAVAREA PROTOTYPING  
+**Status:** `ACTIVE_HEALTHY`; PostgreSQL 17.11.0.
+
+Its ledger contains 12 older migration records through the 2026-11-12 baseline. Current read-only checks show:
+
+- One warning row and one geometry row.
+- `nav_warning_source_revisions` is absent.
+- All four cancellation-reversal fields are absent.
+- `public.is_admin()` is absent.
+- The installed `upsert_nav_warning(jsonb)` does not contain the F10 revision queue/admin guard.
+- Only three warning views are present; `nav_warnings_unverified_spatial` is absent. The existing active-spatial, archive and review-queue views do not use `security_invoker=true`.
+- Realtime already includes `nav_warnings` and `nav_warning_geometries`.
+- The PostgREST `spatial_ref_sys` pre-request guard is absent.
+
+Prototype security advisors currently flag RLS-disabled `spatial_ref_sys` and three SECURITY DEFINER warning views as critical. The project is active, but it is **not yet a valid F10/B4 live-validation target**. Applying the six December migrations directly would be premature: the missing unverified view and `is_admin()` helper are explicit prerequisites of the later view/access migration.
+
+No Prototype changes were made.
+
+## 4. Scheduled ingestion check
+
+[All NAVAREA Ingestion Pipelines run #52473692170](https://github.com/alfredpanakkal/Helm.Warning.Backend/actions/runs/52473692170) failed on 2026-12-29. The job log identifies the cause:
+
+- NAVAREA IX's Pakistan Hydrographic Department endpoint returned HTTP 503 through its retry attempts.
+- The aggregate runner marked NAVAREA IX as blocked and requested manual import.
+- Other regions listed in that run completed. Incomplete-feed cancellation safeguards retained missing warnings as active.
+- NAVAREA XIX logged two unresolved cancellation targets (`045/26` and `45/26`). The run was in audit-only cross-reference mode: 0 cross-reference cancellations were applied. These are review items, not authorization to cancel records.
+
+This is an upstream availability/manual-ingest issue, not evidence of an F10/B4 regression.
+
+## 5. Phase 1 — Production migration-ledger reconciliation
+
+The current Production schema effects are present, while the six corresponding history rows are absent. The correct operation is **history-only repair**, not rerunning migration SQL.
+
+The Supabase CLI v3 reference confirms that `migration repair` inserts migration-history records and does not execute the migration SQL: [Supabase CLI — migration repair](https://supabase.com/docs/reference/cli/supabase-migration-repair). CLI v3 requires an explicit `--remote=<project-ref>` for hosted targets and prompts for confirmation by default.
+
+### Human action required
+
+Run from a trusted local checkout after confirming the CLI version is 3.8.0 (the repository's documented version):
+
+```bash
+supabase --version
+
+mkdir -p supabase/migrations
+cp migrations/20261227070000_f10_source_revision_review_queue.sql supabase/migrations/
+cp migrations/20261227080000_f10_protect_admin_managed_warnings.sql supabase/migrations/
+cp migrations/20261227090000_b4_atomic_geometry_replacement.sql supabase/migrations/
+cp migrations/20261227090500_security_invoker_warning_views.sql supabase/migrations/
+cp migrations/20261227091000_restrict_public_warning_reads.sql supabase/migrations/
+cp migrations/20261227092000_publish_warning_realtime.sql supabase/migrations/
+
+supabase migration list --remote=ocqpfbkuiomzhbxxvemi
+
+supabase migration repair \
+  20261227070000 20261227080000 20261227090000 \
+  20261227090500 20261227091000 20261227092000 \
+  --status applied \
+  --remote=ocqpfbkuiomzhbxxvemi
+
+supabase migration list --remote=ocqpfbkuiomzhbxxvemi
+```
+
+Review the CLI's confirmation prompt before accepting. Do **not** add `--yes` for this interactive run. Do not run `db push`, `migration up`, or any SQL migration file. The six copies under `supabase/migrations` are temporary CLI staging files; do not commit duplicate migration files. After the repair and verification, remove those temporary copies if they are not part of the repository's established migration layout.
+
+Expected result: the six versions appear in the remote history. Existing legacy remote-only versions are not part of this six-version repair and must not be altered as part of this step.
+
+**Agent work completed for Phase 1:** verified the six schema effects, verified the six missing ledger versions, checked the CLI v3 repair semantics against current Supabase documentation, and prepared the exact interactive command.
+
+**Human action to close Phase 1:** execute the history-only repair and send back the before/after `supabase migration list` output. No Production schema or warning data should change.
+
+## 6. Next phase — Prototype alignment (not yet authorized)
+
+Before live F10/B4 tests, the Prototype needs a reviewed baseline-alignment migration set. At minimum, resolve the missing `is_admin()` helper and missing `nav_warnings_unverified_spatial` view before running `20261227091000`. The helper currently exists in Production but is not present in the repository's migration files; it needs to be versioned in a dedicated additive migration rather than assumed to exist.
+
+Then validate migration prerequisites and order in a disposable or approved Prototype environment, including view security, the PostgREST SRID guard, F10, B4, review-queue grants, and Realtime. Do not reset or overwrite the Prototype project, and do not use Production warning rows as test fixtures.
+
+## 7. Definition of done still outstanding
+
+- [ ] Production migration history repaired and re-read (human action above).
+- [ ] A reproducible migration for the currently out-of-band `is_admin()` helper is added and reviewed.
+- [ ] Prototype baseline aligned without losing its existing data.
+- [ ] Live Prototype F10 lifecycle, B4 geometry replacement, Auth/RLS, view access and Realtime tests pass.
+- [ ] NAVAREA IX source availability/manual import is resolved and a subsequent successful ingestion is evidenced.
+- [ ] NAVAREA XIX unresolved cancellation targets are manually reconciled from authoritative source evidence; no cancellation is applied by inference.
+- [ ] PR #143 database dump/isolated restore verification is completed. Its workflow requires the `SUPABASE_DB_URL` GitHub secret; without it, only JSON export runs and restore verification is skipped.
+- [ ] Final Production release review is completed under separate explicit approval.
+
+**Phase 0 result:** complete. **Overall release:** not yet complete.
