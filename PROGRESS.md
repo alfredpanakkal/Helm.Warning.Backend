@@ -498,3 +498,16 @@ The Phase 1 human repair command in `docs/NAVAREA_PHASE0_AUDIT_20261229.md` now 
 ### PR #152 CI completion — 2026-12-29
 
 All checks completed successfully on head commit `ab690fdbd2d4b7de1cdb6347f10a74864e09cb6c`: Unit Tests, frontend type-check/production build, F10 PostGIS regression, and B4 PostGIS integration. PR #152 remains draft and unmerged pending the human Production ledger repair.
+
+
+## Agent continuation — live recheck and phase status (2026-12-29)
+
+- Independently rechecked the live Prototype after its additive alignment. F10/B4 functions, source-revision queue, reversal fields, four security-invoker views, review-queue grants, service-only upsert/trigger execution, Realtime membership and PostgREST SRID write guard are present. Prototype remains at 1 warning / 1 geometry / 0 revision-queue rows.
+- The rollback-only live F10/B4 regression evidence recorded in the PR was checked against the current live schema and unchanged row counts. Unit, F10 and B4 PR workflows passed. No new test writes were performed during this recheck.
+- Rechecked Production: route-warning candidate RPC exists; internal audit/cancellation tables have no anon/authenticated CRUD grants; upsert is service_role-only. The ten missing ledger versions remain unrecorded. No Production changes were made.
+- Both Production and Prototype Supabase security advisors still flag RLS-disabled `public.spatial_ref_sys`. Do not enable RLS or move PostGIS without a tested platform-compatible plan. Review remaining SECURITY DEFINER warnings, especially the event-trigger function `rls_auto_enable()`, without mechanically changing its privileges.
+- NAVAREA IX individual run #52525334938 failed again because the Pakistan Hydrographic Department page returned HTTP 503 repeatedly. Scraper failed closed; manual source recovery is still required.
+- Real database dump/restore remains outstanding; the backup workflow depends on `SUPABASE_DB_URL` and skips the restore drill if it is absent.
+- PR #152 remains draft and unmerged. Phase 0, Prototype alignment, F10/B4 regression evidence, and the security/operations audit are complete on the agent side. Phase 1 Production migration-history repair remains the human gate; Production release verification remains blocked.
+
+**Next human action:** perform the ten-version history-only Production ledger repair in `docs/NAVAREA_PHASE0_AUDIT_20261229.md`, then provide the before/after `supabase migration list` output. Do not run any migration SQL against Production.
