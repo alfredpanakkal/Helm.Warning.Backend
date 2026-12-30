@@ -527,3 +527,6 @@ All checks completed successfully on head commit `ab690fdbd2d4b7de1cdb6347f10a74
 
 
 - Refreshed Production/Prototype performance advisors. Production: 3 unindexed FKs, 9 RLS initplan findings, 6 multiple-permissive-policy findings, 2 duplicate indexes, 24 unused indexes, 6 no-primary-key findings; health advisor returned no lints. Prototype: 3 unindexed FKs, 3 RLS initplan findings, 28 unused indexes. Recorded as review candidates only; no indexes/policies/tables were changed.
+
+
+- Backup workflow review complete: optional pg_dump covers public schema only and excludes admin_users data; JSON export is a 14-table allowlist with row-count/SHA-256 verification. The isolated PostgreSQL/PostGIS restore runs only when SUPABASE_DB_URL is configured. No backup workflow was dispatched and no dump artifact was created; a full Supabase project backup is not claimed.
