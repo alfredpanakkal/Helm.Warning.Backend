@@ -16,7 +16,8 @@ for migration in \
   migrations/20261112_triage_contract_alignment.sql \
   migrations/20261113_views_security_invoker.sql \
   migrations/20261113_tier_a_qa_flag_parity.sql \
-  migrations/20261115_warning_severity_contract.sql
+  migrations/20261115_warning_severity_contract.sql \
+  migrations/20261227065000_is_admin_helper.sql
 do
   echo "Applying disposable migration fixture: $migration"
   psql -X -v ON_ERROR_STOP=1 -f "$migration"
