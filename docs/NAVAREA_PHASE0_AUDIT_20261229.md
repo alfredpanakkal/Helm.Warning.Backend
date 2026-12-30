@@ -309,3 +309,25 @@ A targeted security improvement is prepared in draft PR #154: https://github.com
 - No persistent Prototype change and no Production change was made. PR #154 remains draft and unmerged pending review.
 
 This proposal addresses only direct API execution of the DDL event-hook function. It does not resolve the Supabase-managed `spatial_ref_sys` RLS finding, PostGIS extension placement, `st_estimatedextent` function ACLs, or leaked-password protection.
+
+
+### Performance-advisor refresh — 2026-12-30
+
+Read-only Supabase performance advisor results at approximately 09:15 UTC:
+
+**Production**
+- 3 unindexed foreign keys: `nav_warning_cancellations.reversal_audit_id`, `nav_warnings.duplicate_of_id`, and `pipeline_runs.retry_of`.
+- 9 RLS initplan findings.
+- 6 multiple-permissive-policy findings.
+- 2 duplicate-index findings.
+- 24 unused-index findings.
+- 6 no-primary-key findings, mainly on retained backup/snapshot tables.
+- No Supabase health-advisor lints were returned.
+
+**Prototype**
+- 3 unindexed foreign keys.
+- 3 RLS initplan findings.
+- 28 unused-index findings.
+- No performance changes were made.
+
+These are optimization candidates, not automatic deletion instructions. In particular, unused-index lints can reflect low traffic or reset usage statistics; duplicate permissive policies may have distinct policy semantics; and unindexed foreign keys need workload-aware review. Any optimization should be a separate migration with before/after query plans and role-based regression tests. No index, policy, table or data changes were made during this audit.
