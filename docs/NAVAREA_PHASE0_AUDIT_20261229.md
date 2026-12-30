@@ -331,3 +331,16 @@ Read-only Supabase performance advisor results at approximately 09:15 UTC:
 - No performance changes were made.
 
 These are optimization candidates, not automatic deletion instructions. In particular, unused-index lints can reflect low traffic or reset usage statistics; duplicate permissive policies may have distinct policy semantics; and unindexed foreign keys need workload-aware review. Any optimization should be a separate migration with before/after query plans and role-based regression tests. No index, policy, table or data changes were made during this audit.
+
+
+### Backup and restore workflow audit — 2026-12-30
+
+Reviewed `.github/workflows/supabase-backup.yml` and `scripts/backup_supabase.py`:
+
+- The optional `pg_dump` captures the **public schema only**, excluding `public.admin_users` data. It produces a plain schema dump and a custom-format dump.
+- The JSON export covers an explicit 14-table allowlist, excludes `admin_users`, and verifies each file against manifest row counts and SHA-256 checksums.
+- When `SUPABASE_DB_URL` is absent, the workflow explicitly skips the database dump and isolated restore. JSON exports alone do not prove a database restore.
+- When configured, the workflow restores the custom-format public-schema dump into a disposable PostgreSQL 17/PostGIS container and checks core warning/geometry objects, constraints, indexes and the upsert RPC.
+- This is not a full Supabase project backup: Auth data, Storage objects and project-level configuration are outside the public-schema dump/JSON allowlist.
+
+No backup workflow was dispatched in this continuation, and no database dump artifact was created. The real restore drill remains unverified until a human runs the workflow with the intended `SUPABASE_DB_URL` secret and inspects the restore step/artifact.
