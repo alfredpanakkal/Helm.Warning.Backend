@@ -242,3 +242,57 @@ The Production migration ledger is still unchanged at 11 entries. All ten verifi
 | 7 — Production release verification | Blocked | Human Phase 1 first; separate explicit Production release approval |
 
 **Safety:** no Production DDL/DML, migration execution, ledger repair, grant changes, Realtime changes, or warning/geometry changes were performed during this continuation.
+
+
+## Independent continuation — 2026-12-30
+
+This addendum supersedes older point-in-time counts and CI statements above where they differ. Checks were read-only against Production unless explicitly noted.
+
+### Production live recheck
+
+- Project remains `ACTIVE_HEALTHY` on PostgreSQL 17.6.1.
+- Remote migration ledger remains at 11 entries, ending at `20261120150000`. All ten versions listed in Phase 1 remain absent. No migration repair or SQL migration was run.
+- Current counts: **1,608 warnings**, **3,859 geometries**, **0 pending source-revision rows**. The earlier 1,607 warning count was a prior snapshot.
+- `public.is_admin()` exists; `authenticated` and `service_role` can execute it; `anon` cannot.
+- `upsert_nav_warning(jsonb)` remains executable only by `service_role`.
+- The four live warning views are `nav_warnings_active_spatial`, `nav_warnings_archive`, `nav_warnings_review_queue`, and `nav_warnings_unverified_spatial`; all four have `security_invoker=true`.
+- Realtime publication still includes `nav_warnings`, `nav_warning_geometries`, and `manual_ingest_queue`.
+- `public.spatial_ref_sys` still has RLS disabled. No change was made.
+
+### Security advisor refresh
+
+Production advisor observations at 2026-12-30 09:11 UTC:
+
+- Critical: RLS disabled on Supabase-managed `public.spatial_ref_sys`.
+- Warning: PostGIS extension installed in `public`.
+- Warning: leaked-password protection disabled in Supabase Auth.
+- Warning: three PostGIS `st_estimatedextent` SECURITY DEFINER overloads are executable by anon/authenticated.
+- Warning: `public.rls_auto_enable()` is SECURITY DEFINER and has default PUBLIC execute ACL (`proacl IS NULL)); it is bound to one PostgreSQL event trigger. Any privilege remediation must first prove the event trigger continues to fire in a disposable PostgreSQL/PostGIS test.
+- Warning: `public.is_admin()` is executable by authenticated. This is intentional for the protected review-queue predicate and is not to be revoked without redesigning that view.
+- Informational RLS-enabled/no-policy findings are present on internal tables. Do not add policies mechanically; verify API grants and service-role usage first.
+
+Prototype advisor refresh shows the same `spatial_ref_sys`, PostGIS-in-public, `rls_auto_enable()`, `st_estimatedextent`, and intentional `is_admin()` findings, plus informational RLS-enabled/no-policy findings on internal tables. No security remediation was applied to either project.
+
+### Current PR CI
+
+The current PR #152 head `d7169f5b77e9352d3a9df5c9a4c37a40c0178e4c` has three completed successful workflows:
+
+- Unit Tests — run `52575985875`
+- F10 PostGIS regression — run `52575985843`
+- B4 PostGIS integration — run `52575985862`
+
+These runs are on the current documentation head; they supersede the earlier statement that the latest documentation-only head had no CI run.
+
+### NAVAREA IX operations
+
+The individual run `#52525334938` failed before parsing/sync because the official Pakistan NHO index endpoint returned HTTP 503 through the configured retries. No fallback source was substituted and no warning data was changed. The source advertises that web availability does not replace IMO/IHO-approved broadcast reception; manual source confirmation remains a human responsibility.
+
+A separate draft PR #153 adds failure-only job-summary diagnostics and retains the NAVAREA IX unit/ingestion logs as artifacts. Its Unit Tests, frontend build/type-check, F10 PostGIS and B4 PostGIS checks all passed on head `64f5e1380a100627818f7620f76e1ce72bbae806`. PR #153 remains draft and unmerged: https://github.com/alfredpanakkal/Helm.Warning.Backend/pull/153.
+
+### Phase status
+
+- Agent-owned repository review and diagnostic improvement: in progress; PR #153 prepared and CI green.
+- Prototype alignment and rollback-only F10/B4 evidence: complete as recorded above.
+- Production ledger repair: still human-owned; no repair performed.
+- Security remediation, NAVAREA IX authoritative source recovery, and real dump/restore drill: still open; no Production changes made.
+- PRs #152 and #153 remain draft and unmerged.
