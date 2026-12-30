@@ -92,6 +92,28 @@ jobs:
           # a wedged run and posted nothing).
           PYTHONPATH=${{ github.workspace }} timeout 900 python -m scripts.run_navarea_ix 2>&1 | tee ix_ingest.log
 
+      - name: Summarize NAVAREA IX failure diagnostics
+        if: failure()
+        run: |
+          {
+            echo "### NAVAREA IX pipeline failure diagnostics"
+            echo ""
+            for log in ix_tests.log ix_ingest.log; do
+              if [ -s "$log" ]; then
+                echo "<details><summary>$log (last 80 lines)</summary>"
+                echo ""
+                echo '~~~text'
+                tail -n 80 "$log"
+                echo '~~~'
+                echo "</details>"
+                echo ""
+              else
+                echo "- $log: not produced"
+              fi
+            done
+            echo "A failed fetch is not evidence that warnings were cancelled. The scraper must continue to fail closed."
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Verify Output Files
         run: |
           if [ ! -f navareas/ix/latest_raw.txt ]; then
@@ -113,5 +135,7 @@ jobs:
             navareas/ix/latest_raw.html
             navareas/ix/latest_raw.txt
             navareas/ix/parsed.json
+            ix_tests.log
+            ix_ingest.log
           retention-days: 7
           if-no-files-found: ignore
