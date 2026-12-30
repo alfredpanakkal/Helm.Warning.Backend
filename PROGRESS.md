@@ -521,3 +521,6 @@ All checks completed successfully on head commit `ab690fdbd2d4b7de1cdb6347f10a74
 - NAVAREA IX run #52525334938 failed at the official NHO index fetch (HTTP 503). No parse/sync or warning changes followed.
 - Draft PR #153 adds failure-only NAVAREA IX log summaries and preserves test/ingestion logs as artifacts. All four PR checks passed on commit `64f5e1380a100627818f7620f76e1ce72bbae806`.
 - Remaining human gates are unchanged: ten-version Production history-only repair, authoritative NAVAREA IX source confirmation, real database dump/restore approval/configuration, and review/merge approval.
+
+
+- Security follow-up: draft PR #154 proposes revoking direct API EXECUTE on the ensure_rls event-trigger function while preserving its DDL event-trigger behaviour. A rollback-only Prototype test passed and restored the original ACL/table state. All four CI checks passed on the PR head; no persistent Prototype or Production changes were made.
