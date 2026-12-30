@@ -524,3 +524,6 @@ All checks completed successfully on head commit `ab690fdbd2d4b7de1cdb6347f10a74
 
 
 - Security follow-up: draft PR #154 proposes revoking direct API EXECUTE on the ensure_rls event-trigger function while preserving its DDL event-trigger behaviour. A rollback-only Prototype test passed and restored the original ACL/table state. All four CI checks passed on the PR head; no persistent Prototype or Production changes were made.
+
+
+- Refreshed Production/Prototype performance advisors. Production: 3 unindexed FKs, 9 RLS initplan findings, 6 multiple-permissive-policy findings, 2 duplicate indexes, 24 unused indexes, 6 no-primary-key findings; health advisor returned no lints. Prototype: 3 unindexed FKs, 3 RLS initplan findings, 28 unused indexes. Recorded as review candidates only; no indexes/policies/tables were changed.
