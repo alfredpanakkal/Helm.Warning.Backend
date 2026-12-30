@@ -511,3 +511,13 @@ All checks completed successfully on head commit `ab690fdbd2d4b7de1cdb6347f10a74
 - PR #152 remains draft and unmerged. Phase 0, Prototype alignment, F10/B4 regression evidence, and the security/operations audit are complete on the agent side. Phase 1 Production migration-history repair remains the human gate; Production release verification remains blocked.
 
 **Next human action:** perform the ten-version history-only Production ledger repair in `docs/NAVAREA_PHASE0_AUDIT_20261229.md`, then provide the before/after `supabase migration list` output. Do not run any migration SQL against Production.
+
+
+### 2026-12-30 agent continuation
+
+- Rechecked Production read-only: 1,608 warnings, 3,859 geometries, 0 source-revision queue rows; ten verified repository migration versions remain absent from the 11-entry remote ledger.
+- Rechecked the four warning views, service-role-only upsert, Realtime publication membership, and current Supabase security-advisor findings. No Production or Prototype writes were made.
+- PR #152 current head CI passed: Unit Tests #52575985875, F10 PostGIS #52575985843, B4 PostGIS #52575985862.
+- NAVAREA IX run #52525334938 failed at the official NHO index fetch (HTTP 503). No parse/sync or warning changes followed.
+- Draft PR #153 adds failure-only NAVAREA IX log summaries and preserves test/ingestion logs as artifacts. All four PR checks passed on commit `64f5e1380a100627818f7620f76e1ce72bbae806`.
+- Remaining human gates are unchanged: ten-version Production history-only repair, authoritative NAVAREA IX source confirmation, real database dump/restore approval/configuration, and review/merge approval.
