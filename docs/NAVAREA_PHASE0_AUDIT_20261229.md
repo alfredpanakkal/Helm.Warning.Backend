@@ -296,3 +296,16 @@ A separate draft PR #153 adds failure-only job-summary diagnostics and retains t
 - Production ledger repair: still human-owned; no repair performed.
 - Security remediation, NAVAREA IX authoritative source recovery, and real dump/restore drill: still open; no Production changes made.
 - PRs #152 and #153 remain draft and unmerged.
+
+
+### Security follow-up — RLS event-hook EXECUTE exposure
+
+A targeted security improvement is prepared in draft PR #154: https://github.com/alfredpanakkal/Helm.Warning.Backend/pull/154.
+
+- Production and Prototype catalog checks confirm `public.rls_auto_enable()` is owned by `postgres`, has default PUBLIC execute ACL, and is attached to the enabled `ensure_rls` event trigger.
+- A rollback-only Prototype transaction verified that revoking EXECUTE from PUBLIC/anon/authenticated/service_role does not stop the event trigger from enabling RLS on a newly created public table. Follow-up read-only checks confirmed the original ACL was restored and the probe table did not remain.
+- PR #154 contains a guarded additive migration and a disposable PostgreSQL/PostGIS integration test for the same behaviour.
+- All four PR #154 checks passed on head `d2e88a7c5c284e82aa14a1f3ccc3d2df222f04c2`: Unit Tests, frontend type-check/build, F10 PostGIS and B4 PostGIS.
+- No persistent Prototype change and no Production change was made. PR #154 remains draft and unmerged pending review.
+
+This proposal addresses only direct API execution of the DDL event-hook function. It does not resolve the Supabase-managed `spatial_ref_sys` RLS finding, PostGIS extension placement, `st_estimatedextent` function ACLs, or leaked-password protection.
